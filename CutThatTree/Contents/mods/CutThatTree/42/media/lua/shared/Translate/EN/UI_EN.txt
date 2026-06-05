@@ -3,8 +3,12 @@ UI_EN = {
     UI_CTT_Damage = "Tree damage: %1%%",
     UI_CTT_HP = "Tree HP: %1/%2",
     UI_CTT_HPNoMax = "Tree HP: %1",
-    UI_CTT_ImpactBank = "Impact rhythm: %1%%",
-    UI_CTT_Hint = "SPACE",
+    UI_CTT_ImpactBank = "Rhythm: %1%%",
+    UI_CTT_Endurance = "Endurance: %1%%",
+    UI_CTT_Difficulty = "Tree: %1%%",
+    UI_CTT_Combo = "Combo: x%1",
+    UI_CTT_Hint = "X",
+    UI_CTT_Strike = "Hit",
     UI_CTT_Cancel = "Cancel",
     UI_CTT_NeedAxe = "Need an axe",
     UI_CTT_TooFar = "Too far from the tree",
@@ -12,4 +16,3 @@ UI_EN = {
     UI_CTT_Result_Yellow = "Glancing hit",
     UI_CTT_Result_Red = "Bad swing",
 }
-

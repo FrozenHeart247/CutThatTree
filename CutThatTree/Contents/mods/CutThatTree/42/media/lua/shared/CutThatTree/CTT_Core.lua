@@ -13,7 +13,14 @@ CutThatTree.Settings = {
     markerMaxSpeed = 1.42,
     yellowImpact = 0.55,
     redImpactPenalty = 0.20,
-    maxTreeDistance = 3.2,
+    maxTreeDistance = 1.2,
+    damageStageGreenPenalty = 0.010,
+    damageStageYellowPenalty = 0.006,
+    comboStart = 3,
+    comboMax = 5,
+    comboImpactBonus = 0.18,
+    redInstabilityMax = 4,
+    redTargetShift = 0.035,
 }
 
 CutThatTree.Text = {
@@ -25,8 +32,12 @@ CutThatTree.Text = {
         UI_CTT_Damage = "Tree damage: %1%%",
         UI_CTT_HP = "Tree HP: %1/%2",
         UI_CTT_HPNoMax = "Tree HP: %1",
-        UI_CTT_ImpactBank = "Impact rhythm: %1%%",
-        UI_CTT_Hint = "SPACE",
+        UI_CTT_ImpactBank = "Rhythm: %1%%",
+        UI_CTT_Endurance = "Endurance: %1%%",
+        UI_CTT_Difficulty = "Tree: %1%%",
+        UI_CTT_Combo = "Combo: x%1",
+        UI_CTT_Hint = "X",
+        UI_CTT_Strike = "Hit",
         UI_CTT_Cancel = "Cancel",
         UI_CTT_NeedAxe = "Need an axe",
         UI_CTT_TooFar = "Too far from the tree",
@@ -42,8 +53,12 @@ CutThatTree.Text = {
         UI_CTT_Damage = "Урон дереву: %1%%",
         UI_CTT_HP = "HP дерева: %1/%2",
         UI_CTT_HPNoMax = "HP дерева: %1",
-        UI_CTT_ImpactBank = "Ритм удара: %1%%",
-        UI_CTT_Hint = "SPACE",
+        UI_CTT_ImpactBank = "Ритм: %1%%",
+        UI_CTT_Endurance = "Выносливость: %1%%",
+        UI_CTT_Difficulty = "Дерево: %1%%",
+        UI_CTT_Combo = "Комбо: x%1",
+        UI_CTT_Hint = "X",
+        UI_CTT_Strike = "Удар",
         UI_CTT_Cancel = "Отмена",
         UI_CTT_NeedAxe = "Нужен топор",
         UI_CTT_TooFar = "Слишком далеко от дерева",
@@ -114,6 +129,69 @@ function CutThatTree.getEndurance(playerObj)
     return 1.0
 end
 
+function CutThatTree.getStat(playerObj, stat, fallback)
+    if not playerObj or not stat then return fallback end
+    local ok, value = pcall(function() return playerObj:getStats():get(stat) end)
+    if ok and value ~= nil then return value end
+    return fallback
+end
+
+function CutThatTree.getFatigue(playerObj)
+    if not CharacterStat or not CharacterStat.FATIGUE then return 0.0 end
+    return clamp(CutThatTree.getStat(playerObj, CharacterStat.FATIGUE, 0.0) or 0.0, 0.0, 1.0)
+end
+
+function CutThatTree.getPain(playerObj)
+    if not CharacterStat or not CharacterStat.PAIN then return 0.0 end
+    local pain = CutThatTree.getStat(playerObj, CharacterStat.PAIN, 0.0) or 0.0
+    if pain > 1.0 then
+        pain = pain / 100.0
+    end
+    return clamp(pain, 0.0, 1.0)
+end
+
+function CutThatTree.getMaintenanceLevel(playerObj)
+    if not playerObj or not Perks or not Perks.Maintenance then return 0 end
+    return playerObj:getPerkLevel(Perks.Maintenance)
+end
+
+function CutThatTree.getToolConditionFraction(tool)
+    if not tool then return 1.0 end
+
+    local okMax, maxCondition = pcall(function() return tool:getConditionMax() end)
+    local okValue, condition = pcall(function() return tool:getCondition() end)
+    if okMax and okValue and maxCondition and maxCondition > 0 and condition then
+        return clamp(condition / maxCondition, 0.0, 1.0)
+    end
+    return 1.0
+end
+
+function CutThatTree.getRainIntensity()
+    if not getClimateManager then return 0.0 end
+    local ok, value = pcall(function() return getClimateManager():getPrecipitationIntensity() end)
+    if ok and value then
+        return clamp(value, 0.0, 1.0)
+    end
+    return 0.0
+end
+
+function CutThatTree.getDarkness(playerObj, tree)
+    if not playerObj then return 0.0 end
+
+    local square = tree and tree:getSquare() or playerObj:getSquare()
+    if not square then return 0.0 end
+
+    local ok, light = pcall(function() return square:getLightLevel(playerObj:getPlayerNum()) end)
+    if not ok or not light then return 0.0 end
+
+    local okTorch, torch = pcall(function() return playerObj:getTorchStrength() end)
+    if okTorch and torch and square == playerObj:getSquare() then
+        light = math.max(light, math.min(1.0, torch))
+    end
+
+    return clamp((0.75 - light) / 0.75, 0.0, 1.0)
+end
+
 function CutThatTree.getTreeHealth(tree)
     if not tree then return nil end
     local ok, value = pcall(function() return tree:getHealth() end)
@@ -133,6 +211,100 @@ function CutThatTree.getTreeHealthFraction(tree)
     local maxHealth = CutThatTree.getTreeMaxHealth(tree)
     if not health or not maxHealth or maxHealth <= 0 then return nil end
     return clamp(health / maxHealth, 0.0, 1.0)
+end
+
+function CutThatTree.getTreeDifficulty(tree)
+    local maxHealth = CutThatTree.getTreeMaxHealth(tree) or CutThatTree.getTreeHealth(tree)
+    if not maxHealth then return 0.35 end
+    return clamp((maxHealth - 80.0) / 260.0, 0.0, 1.0)
+end
+
+function CutThatTree.getToolControl(tool)
+    local treeDamage = CutThatTree.getTreeDamage(tool)
+    local condition = CutThatTree.getToolConditionFraction(tool)
+    local strongTool = clamp((treeDamage - 15.0) / 40.0, 0.0, 1.0)
+    local quickTool = clamp((20.0 - treeDamage) / 20.0, 0.0, 1.0)
+    local dullness = 1.0 - condition
+
+    return {
+        treeDamage = treeDamage,
+        condition = condition,
+        greenBonus = ((condition - 0.5) * 0.035) + (quickTool * 0.008) - (strongTool * 0.006),
+        yellowBonus = ((condition - 0.5) * 0.026) + (quickTool * 0.006),
+        speedBonus = (dullness * 0.22) + (strongTool * 0.04) - (quickTool * 0.035),
+        impactMultiplier = 0.90 + (strongTool * 0.14),
+    }
+end
+
+function CutThatTree.getControlBalance(playerObj, tree, tool, stage, combo, instability)
+    local settings = CutThatTree.Settings
+    local skill = CutThatTree.getAxeLevel(playerObj)
+    local maintenance = CutThatTree.getMaintenanceLevel(playerObj)
+    local endurance = CutThatTree.getEndurance(playerObj)
+    local fatigue = CutThatTree.getFatigue(playerObj)
+    local pain = CutThatTree.getPain(playerObj)
+    local rain = CutThatTree.getRainIntensity()
+    local darkness = CutThatTree.getDarkness(playerObj, tree)
+    local treeDifficulty = CutThatTree.getTreeDifficulty(tree)
+    local toolControl = CutThatTree.getToolControl(tool)
+
+    combo = combo or 0
+    instability = instability or 0
+    stage = stage or 0
+
+    local lowEndurance = 1.0 - endurance
+    local comboBonus = combo * 0.004
+
+    local green = settings.greenBase +
+        (skill * 0.009) +
+        (maintenance * 0.002) +
+        (endurance * 0.014) +
+        comboBonus +
+        toolControl.greenBonus -
+        (stage * settings.damageStageGreenPenalty) -
+        (treeDifficulty * 0.034) -
+        (lowEndurance * 0.020) -
+        (fatigue * 0.030) -
+        (pain * 0.024) -
+        (rain * 0.012) -
+        (darkness * 0.018) -
+        (instability * 0.012)
+
+    local yellow = settings.yellowBase +
+        (skill * 0.006) +
+        (maintenance * 0.0015) +
+        (combo * 0.003) +
+        toolControl.yellowBonus -
+        (stage * settings.damageStageYellowPenalty) -
+        (treeDifficulty * 0.022) -
+        (fatigue * 0.018) -
+        (pain * 0.014) -
+        (rain * 0.008) -
+        (darkness * 0.012) -
+        (instability * 0.008)
+
+    local speed = settings.markerBaseSpeed +
+        (stage * 0.070) +
+        (lowEndurance * 0.220) +
+        (fatigue * 0.200) +
+        (pain * 0.140) +
+        (treeDifficulty * 0.100) +
+        (rain * 0.050) +
+        (darkness * 0.060) +
+        (instability * 0.150) +
+        toolControl.speedBonus -
+        (skill * 0.018) -
+        (maintenance * 0.006)
+
+    return {
+        green = clamp(green, settings.minGreen, settings.maxGreen),
+        yellow = clamp(yellow, settings.minYellow, settings.maxYellow),
+        speed = clamp(speed, 0.55, settings.markerMaxSpeed),
+        treeDifficulty = treeDifficulty,
+        condition = toolControl.condition,
+        impactMultiplier = toolControl.impactMultiplier,
+        targetShift = clamp(instability * settings.redTargetShift, 0.0, 0.22),
+    }
 end
 
 function CutThatTree.getLanguageCode()
@@ -193,6 +365,7 @@ function CutThatTree.getStrikeProfile(quality)
     if quality == "green" then
         return {
             impact = 1.0,
+            baseHits = 1,
             enduranceMultiplier = 1.0,
             extraWearRoll = 0,
             noiseRadius = 8,
@@ -202,6 +375,7 @@ function CutThatTree.getStrikeProfile(quality)
     if quality == "yellow" then
         return {
             impact = CutThatTree.Settings.yellowImpact,
+            baseHits = 1,
             enduranceMultiplier = 1.16,
             extraWearRoll = 18,
             noiseRadius = 11,
@@ -210,6 +384,7 @@ function CutThatTree.getStrikeProfile(quality)
     end
     return {
         impact = -CutThatTree.Settings.redImpactPenalty,
+        baseHits = 0,
         enduranceMultiplier = 1.45,
         extraWearRoll = 7,
         noiseRadius = 18,
@@ -217,10 +392,34 @@ function CutThatTree.getStrikeProfile(quality)
     }
 end
 
+function CutThatTree.adjustWearRoll(baseRoll, playerObj, tool, quality)
+    if not baseRoll or baseRoll <= 0 then return 0 end
+
+    local maintenance = CutThatTree.getMaintenanceLevel(playerObj)
+    local condition = CutThatTree.getToolConditionFraction(tool)
+    local roll = baseRoll + (maintenance * 4)
+
+    if condition < 0.35 then
+        roll = roll - 5
+    end
+    if quality == "red" then
+        roll = roll - 2
+    end
+
+    return math.max(2, math.floor(roll))
+end
+
 function CutThatTree.removeEndurance(playerObj, amount)
     if not playerObj or amount <= 0 then return end
     if CharacterStat and CharacterStat.ENDURANCE then
-        playerObj:getStats():remove(CharacterStat.ENDURANCE, amount)
+        local before = CutThatTree.getEndurance(playerObj)
+        local ok = pcall(function() playerObj:getStats():remove(CharacterStat.ENDURANCE, amount) end)
+        local after = CutThatTree.getEndurance(playerObj)
+        if not ok or after >= before then
+            pcall(function()
+                playerObj:getStats():set(CharacterStat.ENDURANCE, CutThatTree.clamp(before - amount, 0.0, 1.0))
+            end)
+        end
     end
 end
 

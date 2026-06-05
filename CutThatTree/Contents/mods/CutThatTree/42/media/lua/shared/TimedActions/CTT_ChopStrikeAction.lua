@@ -25,7 +25,7 @@ function CTT_ChopStrikeAction:update()
         self.character:setMetabolicTarget(Metabolics.ForestryAxe)
     end
 
-    if not isClient() and not self.applied and self.startedMs and getTimestampMs() >= self.startedMs + 900 then
+    if not isClient() and not self.applied and self.startedMs and getTimestampMs() >= self.startedMs + 1500 then
         self:applyStrike()
     end
 end
@@ -112,18 +112,27 @@ function CTT_ChopStrikeAction:animEvent(event, parameter)
 end
 
 function CTT_ChopStrikeAction:useEndurance()
-    if not self.axe or not self.axe:isUseEndurance() then return end
+    if not self.axe then return end
 
-    local use = self.axe:getWeight() *
-        self.axe:getFatigueMod(self.character) *
-        self.character:getFatigueMod() *
-        self.axe:getEnduranceMod() *
-        0.1
+    local use = 0.018
+    if self.axe:isUseEndurance() then
+        use = self.axe:getWeight() *
+            self.axe:getFatigueMod(self.character) *
+            self.character:getFatigueMod() *
+            self.axe:getEnduranceMod() *
+            0.1
 
-    use = use * 0.041 * (self.enduranceMultiplier or 1.0)
+        use = math.max(0.018, use * 0.041)
+    end
+
+    use = use * (self.enduranceMultiplier or 1.0)
 
     if self.axe:isTwoHandWeapon() and self.character:getSecondaryHandItem() ~= self.axe then
         use = use + self.axe:getWeight() / 1.5 / 10 / 20
+    end
+
+    if self.hitCount and self.hitCount > 1 then
+        use = use * (1.0 + ((self.hitCount - 1) * 0.35))
     end
 
     CutThatTree.removeEndurance(self.character, use)
@@ -131,7 +140,7 @@ end
 
 function CTT_ChopStrikeAction:serverStart()
     self.axe = self.character:getPrimaryHandItem()
-    emulateAnimEvent(self.netAction, 900, "CutThatTreeStrike", nil)
+    emulateAnimEvent(self.netAction, 1500, "ChopTree", nil)
 end
 
 function CTT_ChopStrikeAction:new(character, tree, quality, hitCount, enduranceMultiplier, extraWearRoll, noiseRadius)

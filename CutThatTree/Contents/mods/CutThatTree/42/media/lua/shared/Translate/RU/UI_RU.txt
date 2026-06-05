@@ -3,8 +3,12 @@ UI_RU = {
     UI_CTT_Damage = "Урон дереву: %1%%",
     UI_CTT_HP = "HP дерева: %1/%2",
     UI_CTT_HPNoMax = "HP дерева: %1",
-    UI_CTT_ImpactBank = "Ритм удара: %1%%",
-    UI_CTT_Hint = "SPACE",
+    UI_CTT_ImpactBank = "Ритм: %1%%",
+    UI_CTT_Endurance = "Выносливость: %1%%",
+    UI_CTT_Difficulty = "Дерево: %1%%",
+    UI_CTT_Combo = "Комбо: x%1",
+    UI_CTT_Hint = "X",
+    UI_CTT_Strike = "Удар",
     UI_CTT_Cancel = "Отмена",
     UI_CTT_NeedAxe = "Нужен топор",
     UI_CTT_TooFar = "Слишком далеко от дерева",
@@ -12,4 +16,3 @@ UI_RU = {
     UI_CTT_Result_Yellow = "Скользящий удар",
     UI_CTT_Result_Red = "Плохой замах",
 }
-
