@@ -20,5 +20,7 @@
     "Sandbox_CutThatTree_SharpnessLossMultiplier": "锋利度损耗倍率",
     "Sandbox_CutThatTree_SharpnessLossMultiplier_tooltip": "改变砍伐工具变钝的速度。",
     "Sandbox_CutThatTree_ComboSpeedMultiplier": "连击速度倍率",
-    "Sandbox_CutThatTree_ComboSpeedMultiplier_tooltip": "改变连击对标记速度的影响。"
+    "Sandbox_CutThatTree_ComboSpeedMultiplier_tooltip": "改变连击对标记速度的影响。",
+    "Sandbox_CutThatTree_RedNoiseRadius": "红色失误噪音范围",
+    "Sandbox_CutThatTree_RedNoiseRadius_tooltip": "红色区域挥砍产生的声音范围。数值越高，越能从更远处吸引僵尸。"
 }

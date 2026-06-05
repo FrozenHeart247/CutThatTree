@@ -1,5 +1,6 @@
-version=1.0
-title=Cut That Tree
+version=1
+id=3739210444
+title=Cut That Tree!
 description=Interactive tree chopping minigame for Project Zomboid Build 42.
-tags=Build 42;Gameplay;UI
+tags=Build 42;Balance;Interface;Multiplayer;Realistic;Skills;QoL
 visibility=public

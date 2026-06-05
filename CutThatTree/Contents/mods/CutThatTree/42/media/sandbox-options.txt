@@ -22,7 +22,7 @@ option CutThatTree.MaxTreeDistance
 {
     type = double,
     min = 0.8,
-    max = 5.0,
+    max = 3.0,
     default = 2.0,
     page = CutThatTree_General,
     translation = CutThatTree_MaxTreeDistance,
@@ -86,4 +86,14 @@ option CutThatTree.ComboSpeedMultiplier
     default = 1.0,
     page = CutThatTree_Balance,
     translation = CutThatTree_ComboSpeedMultiplier,
+}
+
+option CutThatTree.RedNoiseRadius
+{
+    type = integer,
+    min = 0,
+    max = 80,
+    default = 28,
+    page = CutThatTree_Balance,
+    translation = CutThatTree_RedNoiseRadius,
 }

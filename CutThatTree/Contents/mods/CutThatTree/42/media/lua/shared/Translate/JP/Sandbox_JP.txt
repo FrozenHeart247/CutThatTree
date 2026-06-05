@@ -21,4 +21,6 @@ Sandbox_JP = {
     Sandbox_CutThatTree_SharpnessLossMultiplier_tooltip = "伐採道具が鈍る速さを変更します。",
     Sandbox_CutThatTree_ComboSpeedMultiplier = "コンボ速度倍率",
     Sandbox_CutThatTree_ComboSpeedMultiplier_tooltip = "コンボがマーカー速度に与える影響を変更します。",
+    Sandbox_CutThatTree_RedNoiseRadius = "赤ゾーン失敗時の騒音範囲",
+    Sandbox_CutThatTree_RedNoiseRadius_tooltip = "赤ゾーンで振ったときに発生する音の範囲です。値が高いほど遠くのゾンビを引き寄せます。",
 }

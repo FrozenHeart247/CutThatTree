@@ -21,4 +21,6 @@ Sandbox_DE = {
     Sandbox_CutThatTree_SharpnessLossMultiplier_tooltip = "Ändert, wie schnell Fällwerkzeuge stumpf werden.",
     Sandbox_CutThatTree_ComboSpeedMultiplier = "Combo-Geschwindigkeit-Multiplikator",
     Sandbox_CutThatTree_ComboSpeedMultiplier_tooltip = "Ändert, wie stark Combos den Marker beschleunigen.",
+    Sandbox_CutThatTree_RedNoiseRadius = "Lärmreichweite roter Fehlschlag",
+    Sandbox_CutThatTree_RedNoiseRadius_tooltip = "Geräuschreichweite bei einem Schwung in der roten Zone. Höhere Werte locken Zombies aus größerer Entfernung an.",
 }

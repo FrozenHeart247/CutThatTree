@@ -20,5 +20,7 @@
     "Sandbox_CutThatTree_SharpnessLossMultiplier": "Множник втрати гостроти",
     "Sandbox_CutThatTree_SharpnessLossMultiplier_tooltip": "Змінює швидкість затуплення інструментів для рубання.",
     "Sandbox_CutThatTree_ComboSpeedMultiplier": "Множник швидкості від комбо",
-    "Sandbox_CutThatTree_ComboSpeedMultiplier_tooltip": "Змінює, наскільки комбо прискорює маркер."
+    "Sandbox_CutThatTree_ComboSpeedMultiplier_tooltip": "Змінює, наскільки комбо прискорює маркер.",
+    "Sandbox_CutThatTree_RedNoiseRadius": "Радіус шуму червоного удару",
+    "Sandbox_CutThatTree_RedNoiseRadius_tooltip": "Радіус звуку при ударі в червоній зоні. Вищі значення приваблюють зомбі з більшої відстані."
 }

@@ -13,6 +13,7 @@ CutThatTree.Settings = {
     markerMaxSpeed = 1.42,
     yellowImpact = 0.55,
     redImpactPenalty = 0.20,
+    redNoiseRadius = 28,
     maxTreeDistance = 2.0,
     damageStageGreenPenalty = 0.010,
     damageStageYellowPenalty = 0.006,
@@ -153,6 +154,10 @@ function CutThatTree.getComboSpeedMultiplier()
     return CutThatTree.getSandboxNumber("ComboSpeedMultiplier", 1.0, 0.0, 3.0)
 end
 
+function CutThatTree.getRedNoiseRadius()
+    return math.floor(CutThatTree.getSandboxNumber("RedNoiseRadius", CutThatTree.Settings.redNoiseRadius, 0, 80))
+end
+
 function CutThatTree.isValidTree(tree)
     return tree ~= nil and tree:getObjectIndex() >= 0
 end
@@ -252,16 +257,37 @@ end
 function CutThatTree.getToolSharpness(tool)
     if not tool then return 1.0 end
 
+    local okModData, modData = pcall(function() return tool:getModData() end)
+    if okModData and modData and modData.CTT_Sharpness ~= nil then
+        return clamp(modData.CTT_Sharpness, 0.0, 1.0)
+    end
+
     local ok, value = pcall(function() return tool:getSharpness() end)
     if ok and value ~= nil then
         return clamp(value, 0.0, 1.0)
     end
 
-    local okModData, modData = pcall(function() return tool:getModData() end)
-    if okModData and modData and modData.CTT_Sharpness ~= nil then
-        return clamp(modData.CTT_Sharpness, 0.0, 1.0)
-    end
     return 1.0
+end
+
+function CutThatTree.syncToolState(playerObj, tool)
+    if not tool then return end
+
+    if tool.syncItemFields then
+        pcall(function() tool:syncItemFields() end)
+    end
+
+    if syncItemFields and playerObj then
+        pcall(function() syncItemFields(playerObj, tool) end)
+    end
+
+    if sendItemStats then
+        pcall(function() sendItemStats(tool) end)
+    end
+
+    if tool.transmitModData then
+        pcall(function() tool:transmitModData() end)
+    end
 end
 
 function CutThatTree.setToolSharpness(tool, value)
@@ -582,7 +608,7 @@ function CutThatTree.getStrikeProfile(quality)
         baseHits = 0,
         enduranceMultiplier = 1.45,
         extraWearRoll = 4,
-        noiseRadius = 18,
+        noiseRadius = CutThatTree.getRedNoiseRadius(),
         text = "UI_CTT_Result_Red",
     }
 end
@@ -633,6 +659,7 @@ function CutThatTree.damageToolSharpness(playerObj, tool, quality)
     local maintenanceLossReduction = math.min(0.30, CutThatTree.getMaintenanceLevel(playerObj) * 0.025)
     local current = CutThatTree.getToolSharpness(tool)
     CutThatTree.setToolSharpness(tool, current - (loss * (1.0 - maintenanceLossReduction)))
+    CutThatTree.syncToolState(playerObj, tool)
 end
 
 function CutThatTree.removeEndurance(playerObj, amount)
@@ -660,6 +687,8 @@ function CutThatTree.damageTool(playerObj, tool, roll)
     if tool:getCondition() <= 0 then return end
 
     tool:setCondition(tool:getCondition() - 1)
+    CutThatTree.syncToolState(playerObj, tool)
+
     if ISWorldObjectContextMenu and ISWorldObjectContextMenu.checkWeapon and playerObj then
         ISWorldObjectContextMenu.checkWeapon(playerObj)
     end

@@ -21,4 +21,6 @@ Sandbox_CH = {
     Sandbox_CutThatTree_SharpnessLossMultiplier_tooltip = "改變砍伐工具變鈍的速度。",
     Sandbox_CutThatTree_ComboSpeedMultiplier = "連擊速度倍率",
     Sandbox_CutThatTree_ComboSpeedMultiplier_tooltip = "改變連擊對標記速度的影響。",
+    Sandbox_CutThatTree_RedNoiseRadius = "紅色失誤噪音範圍",
+    Sandbox_CutThatTree_RedNoiseRadius_tooltip = "紅色區域揮砍產生的聲音範圍。數值越高，越能從更遠處吸引殭屍。",
 }

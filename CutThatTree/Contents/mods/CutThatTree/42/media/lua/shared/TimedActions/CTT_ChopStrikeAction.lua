@@ -107,6 +107,7 @@ function CTT_ChopStrikeAction:applyStrike()
 
         if greenConditionSnapshot then
             CutThatTree.restoreToolConditionSnapshot(self.axe, greenConditionSnapshot)
+            CutThatTree.syncToolState(self.character, self.axe)
         end
     else
         if self.visualOnly and not isServer() and CutThatTree.isValidTree(self.tree) then
