@@ -1,0 +1,5 @@
+version=1
+title=Cut That Tree
+description=Interactive tree chopping prototype for Project Zomboid Build 42.
+tags=Build 42;Gameplay;UI
+visibility=public

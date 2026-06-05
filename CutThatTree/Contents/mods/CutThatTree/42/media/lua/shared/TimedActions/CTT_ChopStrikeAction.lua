@@ -1,0 +1,149 @@
+require "TimedActions/ISBaseTimedAction"
+require "CutThatTree/CTT_Core"
+
+CTT_ChopStrikeAction = ISBaseTimedAction:derive("CTT_ChopStrikeAction")
+
+function CTT_ChopStrikeAction:isValid()
+    local axe = self.character:getPrimaryHandItem()
+    return CutThatTree.isValidTree(self.tree) and
+        self.character:isEnduranceSufficientForAction() and
+        CutThatTree.isChopTool(axe)
+end
+
+function CTT_ChopStrikeAction:waitToStart()
+    self.character:faceThisObject(self.tree)
+    return self.character:shouldBeTurning()
+end
+
+function CTT_ChopStrikeAction:update()
+    if self.axe then
+        self.axe:setJobDelta(0.0)
+    end
+    self.character:faceThisObject(self.tree)
+
+    if instanceof(self.character, "IsoPlayer") then
+        self.character:setMetabolicTarget(Metabolics.ForestryAxe)
+    end
+
+    if not isClient() and not self.applied and self.startedMs and getTimestampMs() >= self.startedMs + 900 then
+        self:applyStrike()
+    end
+end
+
+function CTT_ChopStrikeAction:start()
+    self.axe = self.character:getPrimaryHandItem()
+    self.startedMs = getTimestampMs()
+    self.axe:setJobType(CutThatTree.text("ContextMenu_CTT_ChopTimed"))
+    self.axe:setJobDelta(0.0)
+    self.character:setIsFarming(true)
+
+    self:setActionAnim(CharacterActionAnims.Chop_tree)
+    self:setOverrideHandModels(self.axe, nil)
+end
+
+function CTT_ChopStrikeAction:stop()
+    if self.axe then
+        self.axe:setJobDelta(0.0)
+    end
+    ISBaseTimedAction.stop(self)
+end
+
+function CTT_ChopStrikeAction:perform()
+    if self.axe then
+        self.axe:setJobDelta(0.0)
+    end
+    ISBaseTimedAction.perform(self)
+end
+
+function CTT_ChopStrikeAction:getDuration()
+    return -1
+end
+
+function CTT_ChopStrikeAction:complete()
+    return true
+end
+
+function CTT_ChopStrikeAction:forceDone()
+    if isServer() and self.netAction then
+        self.netAction:forceComplete()
+    else
+        self:forceComplete()
+    end
+end
+
+function CTT_ChopStrikeAction:applyStrike()
+    if self.applied then return end
+    self.applied = true
+
+    if not CutThatTree.isValidTree(self.tree) or not self.axe then
+        self:forceDone()
+        return
+    end
+
+    if self.hitCount and self.hitCount > 0 then
+        for _ = 1, self.hitCount do
+            if CutThatTree.isValidTree(self.tree) then
+                self.tree:WeaponHit(self.character, self.axe)
+            end
+        end
+    else
+        CutThatTree.addNoise(self.character, self.noiseRadius or 12)
+    end
+
+    local strainModifier = 1
+    if self.character:getDescriptor():isCharacterProfession(CharacterProfession.LUMBERJACK) then
+        strainModifier = 0.5
+    end
+    self.character:addCombatMuscleStrain(self.axe, 1, strainModifier)
+
+    self:useEndurance()
+    CutThatTree.damageTool(self.character, self.axe, self.extraWearRoll or 0)
+    self:forceDone()
+end
+
+function CTT_ChopStrikeAction:animEvent(event, parameter)
+    if event ~= "ChopTree" and event ~= "CutThatTreeStrike" then return end
+
+    if not isClient() then
+        self:applyStrike()
+    elseif self.hitCount and self.hitCount > 0 and self.axe and CutThatTree.isValidTree(self.tree) then
+        self.tree:WeaponHitEffects(self.character, self.axe)
+    end
+end
+
+function CTT_ChopStrikeAction:useEndurance()
+    if not self.axe or not self.axe:isUseEndurance() then return end
+
+    local use = self.axe:getWeight() *
+        self.axe:getFatigueMod(self.character) *
+        self.character:getFatigueMod() *
+        self.axe:getEnduranceMod() *
+        0.1
+
+    use = use * 0.041 * (self.enduranceMultiplier or 1.0)
+
+    if self.axe:isTwoHandWeapon() and self.character:getSecondaryHandItem() ~= self.axe then
+        use = use + self.axe:getWeight() / 1.5 / 10 / 20
+    end
+
+    CutThatTree.removeEndurance(self.character, use)
+end
+
+function CTT_ChopStrikeAction:serverStart()
+    self.axe = self.character:getPrimaryHandItem()
+    emulateAnimEvent(self.netAction, 900, "CutThatTreeStrike", nil)
+end
+
+function CTT_ChopStrikeAction:new(character, tree, quality, hitCount, enduranceMultiplier, extraWearRoll, noiseRadius)
+    local o = ISBaseTimedAction.new(self, character)
+    o.tree = tree
+    o.quality = quality or "red"
+    o.hitCount = hitCount or 0
+    o.enduranceMultiplier = enduranceMultiplier or 1.0
+    o.extraWearRoll = extraWearRoll or 0
+    o.noiseRadius = noiseRadius or 12
+    o.maxTime = o:getDuration()
+    o.caloriesModifier = 8
+    o.forceProgressBar = false
+    return o
+end

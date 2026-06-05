@@ -1,0 +1,5 @@
+Tooltip_RU = {
+    Tooltip_CTT_NeedAxe = "Нужен топор или другой инструмент с тегом рубки деревьев.",
+    Tooltip_CTT_AlreadyOpen = "Миниигра рубки уже открыта.",
+}
+

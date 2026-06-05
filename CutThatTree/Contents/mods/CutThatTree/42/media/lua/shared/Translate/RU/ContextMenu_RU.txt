@@ -1,0 +1,4 @@
+ContextMenu_RU = {
+    ContextMenu_CTT_ChopTimed = "Рубить с таймингом",
+}
+

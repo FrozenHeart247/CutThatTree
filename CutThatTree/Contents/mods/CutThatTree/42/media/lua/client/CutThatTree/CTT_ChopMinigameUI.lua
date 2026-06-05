@@ -1,0 +1,389 @@
+require "ISUI/ISPanel"
+require "ISUI/ISButton"
+require "CutThatTree/CTT_Core"
+require "TimedActions/CTT_ChopStrikeAction"
+
+CTT_ChopMinigameUI = ISPanel:derive("CTT_ChopMinigameUI")
+CTT_ChopMinigameUI.instance = nil
+
+local PANEL_W = 380
+local PANEL_H = 248
+local BAR_X = 300
+local BAR_Y = 42
+local BAR_W = 34
+local BAR_H = 164
+local TRUNK_X = 34
+local TRUNK_Y = 44
+local TRUNK_W = 184
+local TRUNK_H = 146
+local CANCEL_W = 86
+local CANCEL_H = 24
+
+local function nowMs()
+    return getTimestampMs()
+end
+
+function CTT_ChopMinigameUI.open(playerObj, tree)
+    if CTT_ChopMinigameUI.instance then
+        CTT_ChopMinigameUI.instance:close()
+    end
+
+    local x = (getCore():getScreenWidth() - PANEL_W) / 2
+    local y = (getCore():getScreenHeight() - PANEL_H) / 2
+    local ui = CTT_ChopMinigameUI:new(x, y, PANEL_W, PANEL_H, playerObj, tree)
+    ui:initialise()
+    ui:addToUIManager()
+    ui:bringToTop()
+    ui:setWantKeyEvents(true)
+    CTT_ChopMinigameUI.instance = ui
+    return ui
+end
+
+function CTT_ChopMinigameUI:initialise()
+    ISPanel.initialise(self)
+    self:rollTarget()
+end
+
+function CTT_ChopMinigameUI:createChildren()
+    if ISPanel.createChildren then
+        ISPanel.createChildren(self)
+    end
+
+    self.cancelButton = ISButton:new(self.width - CANCEL_W - 14, self.height - CANCEL_H - 12, CANCEL_W, CANCEL_H, CutThatTree.text("UI_CTT_Cancel"), self, CTT_ChopMinigameUI.onCancelButton)
+    self.cancelButton:initialise()
+    self.cancelButton:instantiate()
+    self:addChild(self.cancelButton)
+end
+
+function CTT_ChopMinigameUI:onCancelButton()
+    self:close()
+end
+
+function CTT_ChopMinigameUI:isTreeGone()
+    return not CutThatTree.isValidTree(self.tree)
+end
+
+function CTT_ChopMinigameUI:getDamageFraction()
+    local healthFraction = CutThatTree.getTreeHealthFraction(self.tree)
+    if healthFraction then
+        return 1.0 - healthFraction
+    end
+
+    local health = CutThatTree.getTreeHealth(self.tree)
+    if health and self.initialTreeHealth and self.initialTreeHealth > 0 then
+        return CutThatTree.clamp(1.0 - (health / self.initialTreeHealth), 0.0, 1.0)
+    end
+
+    return 0.0
+end
+
+function CTT_ChopMinigameUI:close()
+    if CTT_ChopMinigameUI.instance == self then
+        CTT_ChopMinigameUI.instance = nil
+    end
+    if self.playerObj then
+        self.playerObj:setIsFarming(false)
+    end
+    self:removeFromUIManager()
+end
+
+function CTT_ChopMinigameUI:isTooFar()
+    return CutThatTree.getTreeDistance(self.playerObj, self.tree) > CutThatTree.Settings.maxTreeDistance
+end
+
+function CTT_ChopMinigameUI:getDifficultyStage()
+    local stage = CutThatTree.getDamageStage(self.tree)
+    if stage == 0 then
+        local damage = self:getDamageFraction()
+        if damage >= 0.95 then stage = 5
+        elseif damage >= 0.75 then stage = 4
+        elseif damage >= 0.50 then stage = 3
+        elseif damage >= 0.25 then stage = 2
+        elseif damage > 0.02 then stage = 1
+        end
+    end
+
+    if stage > self.visualStage then
+        self.visualStage = stage
+    end
+    return self.visualStage
+end
+
+function CTT_ChopMinigameUI:rollTarget()
+    local skill = CutThatTree.getAxeLevel(self.playerObj)
+    local endurance = CutThatTree.getEndurance(self.playerObj)
+    local stage = self:getDifficultyStage()
+
+    local green = CutThatTree.Settings.greenBase + (skill * 0.008) + (endurance * 0.015) - (stage * 0.007)
+    green = CutThatTree.clamp(green, CutThatTree.Settings.minGreen, CutThatTree.Settings.maxGreen)
+
+    local yellow = CutThatTree.Settings.yellowBase + (skill * 0.006) - (stage * 0.010)
+    yellow = CutThatTree.clamp(yellow, CutThatTree.Settings.minYellow, CutThatTree.Settings.maxYellow)
+    if yellow < green + 0.08 then
+        yellow = green + 0.08
+    end
+
+    local center = 0.18 + (ZombRand(640) / 1000)
+    local halfYellow = yellow / 2
+    if center - halfYellow < 0.02 then center = 0.02 + halfYellow end
+    if center + halfYellow > 0.98 then center = 0.98 - halfYellow end
+
+    self.greenMin = center - (green / 2)
+    self.greenMax = center + (green / 2)
+    self.yellowMin = center - halfYellow
+    self.yellowMax = center + halfYellow
+
+    local speed = CutThatTree.Settings.markerBaseSpeed + (stage * 0.07) + ((1.0 - endurance) * 0.22) - (skill * 0.018)
+    self.markerSpeed = CutThatTree.clamp(speed, 0.55, CutThatTree.Settings.markerMaxSpeed)
+end
+
+function CTT_ChopMinigameUI:getQuality()
+    if self.marker >= self.greenMin and self.marker <= self.greenMax then
+        return "green"
+    end
+    if self.marker >= self.yellowMin and self.marker <= self.yellowMax then
+        return "yellow"
+    end
+    return "red"
+end
+
+function CTT_ChopMinigameUI:tryStrike()
+    if self.pendingStrike or self:isTreeGone() then return end
+    if self.playerObj:hasTimedActions() then return end
+
+    if self:isTooFar() then
+        CutThatTree.halo(self.playerObj, "UI_CTT_TooFar")
+        self:close()
+        return
+    end
+
+    local axe = self.playerObj:getPrimaryHandItem()
+    if not CutThatTree.isChopTool(axe) then
+        CutThatTree.halo(self.playerObj, "UI_CTT_NeedAxe")
+        self:close()
+        return
+    end
+
+    local quality = self:getQuality()
+    local profile = CutThatTree.getStrikeProfile(quality)
+
+    if profile.impact < 0 then
+        self.impactBank = math.max(0.0, self.impactBank + profile.impact)
+    else
+        self.impactBank = self.impactBank + profile.impact
+    end
+
+    local hitCount = 0
+    while self.impactBank >= 1.0 do
+        hitCount = hitCount + 1
+        self.impactBank = self.impactBank - 1.0
+    end
+
+    self.lastQuality = quality
+    self.pendingStrike = true
+    self.pendingUntil = nowMs() + 1250
+    CutThatTree.halo(self.playerObj, profile.text)
+
+    ISTimedActionQueue.add(CTT_ChopStrikeAction:new(
+        self.playerObj,
+        self.tree,
+        quality,
+        hitCount,
+        profile.enduranceMultiplier,
+        profile.extraWearRoll,
+        profile.noiseRadius
+    ))
+
+    self:rollTarget()
+end
+
+function CTT_ChopMinigameUI:update()
+    ISPanel.update(self)
+
+    if self:isTreeGone() then
+        self:close()
+        return
+    end
+
+    if self:isTooFar() then
+        CutThatTree.halo(self.playerObj, "UI_CTT_TooFar")
+        self:close()
+        return
+    end
+
+    local current = nowMs()
+    local delta = math.max(0, current - self.lastUpdateMs) / 1000
+    self.lastUpdateMs = current
+
+    if self.pendingStrike then
+        if current >= self.pendingUntil and not self.playerObj:hasTimedActions() then
+            self.pendingStrike = false
+        end
+        return
+    end
+
+    self.marker = self.marker + (self.markerDirection * self.markerSpeed * delta)
+    if self.marker > 1.0 then
+        self.marker = 1.0
+        self.markerDirection = -1
+    elseif self.marker < 0.0 then
+        self.marker = 0.0
+        self.markerDirection = 1
+    end
+end
+
+function CTT_ChopMinigameUI:consumeGameKey(key)
+    return key == Keyboard.KEY_SPACE or key == Keyboard.KEY_ESCAPE
+end
+
+function CTT_ChopMinigameUI:handleKeyStart(key)
+    if key ~= Keyboard.KEY_SPACE and key ~= Keyboard.KEY_ESCAPE then
+        return false
+    end
+
+    local current = nowMs()
+    if self.lastHandledKey == key and current - self.lastHandledKeyMs < 180 then
+        return true
+    end
+    self.lastHandledKey = key
+    self.lastHandledKeyMs = current
+
+    if key == Keyboard.KEY_SPACE then
+        self:tryStrike()
+        return true
+    end
+    if key == Keyboard.KEY_ESCAPE then
+        self:close()
+        return true
+    end
+    return false
+end
+
+function CTT_ChopMinigameUI:onKeyPress(key)
+    if self:consumeGameKey(key) and GameKeyboard then
+        GameKeyboard.eatKeyPress(key)
+    end
+end
+
+function CTT_ChopMinigameUI:isKeyConsumed(key)
+    return self:consumeGameKey(key)
+end
+
+function CTT_ChopMinigameUI.drawTextCentered(ui, text, x, y, width, r, g, b, a, font)
+    local textW = getTextManager():MeasureStringX(font, text)
+    ui:drawText(text, x + ((width - textW) / 2), y, r, g, b, a, font)
+end
+
+function CTT_ChopMinigameUI:drawTrunk()
+    self:drawRect(TRUNK_X, TRUNK_Y, TRUNK_W, TRUNK_H, 1.0, 0.22, 0.14, 0.08)
+    self:drawRectBorder(TRUNK_X, TRUNK_Y, TRUNK_W, TRUNK_H, 1.0, 0.45, 0.32, 0.20)
+
+    for i = 0, 6 do
+        local x = TRUNK_X + 14 + (i * 25)
+        self:drawRect(x, TRUNK_Y + 6, 3, TRUNK_H - 12, 0.28, 0.52, 0.36, 0.22)
+    end
+
+    local stage = self:getDifficultyStage()
+    if stage <= 0 then return end
+
+    local cuts = math.min(6, stage + 1)
+    for i = 1, cuts do
+        local y = TRUNK_Y + 42 + (i * 10)
+        local cutW = 42 + (stage * 7) - (i * 2)
+        local cutX = TRUNK_X + TRUNK_W - 34 - cutW
+        self:drawRect(cutX, y, cutW, 5, 0.95, 0.74, 0.53, 0.32)
+        self:drawRect(cutX + 8, y + 5, cutW - 10, 3, 0.95, 0.12, 0.08, 0.04)
+    end
+
+    if stage >= 4 then
+        self:drawRect(TRUNK_X + TRUNK_W - 88, TRUNK_Y + 72, 70, 28, 0.70, 0.08, 0.04, 0.02)
+    end
+end
+
+function CTT_ChopMinigameUI:drawBar()
+    self:drawRect(BAR_X, BAR_Y, BAR_W, BAR_H, 0.90, 0.06, 0.06, 0.06)
+    self:drawRectBorder(BAR_X, BAR_Y, BAR_W, BAR_H, 1.0, 0.65, 0.65, 0.65)
+
+    local yellowY = BAR_Y + (self.yellowMin * BAR_H)
+    local yellowH = (self.yellowMax - self.yellowMin) * BAR_H
+    self:drawRect(BAR_X + 3, yellowY, BAR_W - 6, yellowH, 0.95, 0.92, 0.70, 0.14)
+
+    local greenY = BAR_Y + (self.greenMin * BAR_H)
+    local greenH = (self.greenMax - self.greenMin) * BAR_H
+    self:drawRect(BAR_X + 3, greenY, BAR_W - 6, greenH, 0.95, 0.24, 0.78, 0.30)
+
+    local markerY = BAR_Y + (self.marker * BAR_H)
+    self:drawRect(BAR_X - 9, markerY - 3, BAR_W + 18, 6, 1.0, 0.95, 0.95, 0.95)
+    self:drawRectBorder(BAR_X - 9, markerY - 3, BAR_W + 18, 6, 1.0, 0.08, 0.08, 0.08)
+end
+
+function CTT_ChopMinigameUI:drawStatus()
+    local title = CutThatTree.text("UI_CTT_Title")
+    CTT_ChopMinigameUI.drawTextCentered(self, title, 0, 12, self.width, 1, 1, 1, 1, UIFont.Medium)
+
+    local health = CutThatTree.getTreeHealth(self.tree)
+    local maxHealth = CutThatTree.getTreeMaxHealth(self.tree) or self.initialTreeHealth
+    if health and maxHealth then
+        self:drawText(CutThatTree.text("UI_CTT_HP", math.floor(health), math.floor(maxHealth)), TRUNK_X, TRUNK_Y + TRUNK_H + 8, 0.9, 0.9, 0.9, 1, UIFont.Small)
+    elseif health then
+        self:drawText(CutThatTree.text("UI_CTT_HPNoMax", math.floor(health)), TRUNK_X, TRUNK_Y + TRUNK_H + 8, 0.9, 0.9, 0.9, 1, UIFont.Small)
+    end
+
+    local damage = math.floor(self:getDamageFraction() * 100)
+    self:drawText(CutThatTree.text("UI_CTT_Damage", damage), TRUNK_X, TRUNK_Y + TRUNK_H + 26, 0.9, 0.9, 0.9, 1, UIFont.Small)
+
+    local bank = math.floor(self.impactBank * 100)
+    self:drawText(CutThatTree.text("UI_CTT_ImpactBank", bank), TRUNK_X, TRUNK_Y + TRUNK_H + 44, 0.75, 0.75, 0.75, 1, UIFont.Small)
+
+    local hintColor = self.pendingStrike and 0.45 or 0.95
+    self:drawText(CutThatTree.text("UI_CTT_Hint"), BAR_X - 38, BAR_Y + BAR_H + 12, hintColor, hintColor, hintColor, 1, UIFont.Small)
+end
+
+function CTT_ChopMinigameUI:prerender()
+    ISPanel.prerender(self)
+    self:drawRect(0, 0, self.width, self.height, 0.88, 0.03, 0.03, 0.03)
+    self:drawRectBorder(0, 0, self.width, self.height, 1.0, 0.65, 0.65, 0.65)
+end
+
+function CTT_ChopMinigameUI:render()
+    ISPanel.render(self)
+    self:drawTrunk()
+    self:drawBar()
+    self:drawStatus()
+end
+
+function CTT_ChopMinigameUI:new(x, y, width, height, playerObj, tree)
+    local o = ISPanel.new(self, x, y, width, height)
+    o.playerObj = playerObj
+    o.tree = tree
+    o.moveWithMouse = true
+    o.backgroundColor = { r = 0, g = 0, b = 0, a = 0 }
+    o.borderColor = { r = 0, g = 0, b = 0, a = 0 }
+    o.marker = ZombRand(1000) / 1000
+    o.markerDirection = ZombRand(2) == 0 and 1 or -1
+    o.markerSpeed = CutThatTree.Settings.markerBaseSpeed
+    o.impactBank = 0.0
+    o.initialTreeHealth = CutThatTree.getTreeHealth(tree)
+    o.visualStage = CutThatTree.getDamageStage(tree)
+    o.lastUpdateMs = nowMs()
+    o.pendingStrike = false
+    o.pendingUntil = 0
+    o.lastHandledKey = nil
+    o.lastHandledKeyMs = 0
+    return o
+end
+
+local function onKeyStartPressed(key)
+    if CTT_ChopMinigameUI.instance and CTT_ChopMinigameUI.instance:handleKeyStart(key) and GameKeyboard then
+        GameKeyboard.eatKeyPress(key)
+    end
+end
+
+local function onKeyPressed(key)
+    if CTT_ChopMinigameUI.instance and CTT_ChopMinigameUI.instance:consumeGameKey(key) and GameKeyboard then
+        GameKeyboard.eatKeyPress(key)
+    end
+end
+
+Events.OnKeyStartPressed.Add(onKeyStartPressed)
+Events.OnKeyPressed.Add(onKeyPressed)

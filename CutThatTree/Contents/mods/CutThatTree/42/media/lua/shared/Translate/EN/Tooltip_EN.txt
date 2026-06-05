@@ -1,0 +1,5 @@
+Tooltip_EN = {
+    Tooltip_CTT_NeedAxe = "Requires an axe or another tool tagged for chopping trees.",
+    Tooltip_CTT_AlreadyOpen = "A chopping minigame is already open.",
+}
+
