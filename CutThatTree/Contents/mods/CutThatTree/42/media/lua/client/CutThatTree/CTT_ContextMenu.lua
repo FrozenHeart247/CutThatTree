@@ -2,6 +2,19 @@ require "CutThatTree/CTT_Core"
 require "CutThatTree/CTT_ChopMinigameUI"
 require "TimedActions/CTT_OpenChopMinigameAction"
 
+local CONTEXT_ICON = "media/textures/CTT_Context.png"
+local contextIconTexture = nil
+
+local function getContextIcon()
+    if contextIconTexture == false then return nil end
+    if contextIconTexture == nil then
+        local ok, texture = pcall(function() return getTexture(CONTEXT_ICON) end)
+        contextIconTexture = ok and texture or false
+    end
+    if contextIconTexture == false then return nil end
+    return contextIconTexture
+end
+
 local function findTree(worldobjects)
     if worldobjects then
         for _, object in ipairs(worldobjects) do
@@ -31,6 +44,38 @@ local function addUnavailableTooltip(option, description)
         option.toolTip = ISWorldObjectContextMenu.addToolTip()
         option.toolTip.description = description
     end
+end
+
+local function isVanillaCutTreeOption(option)
+    if not option or not option.name then return false end
+
+    local name = string.lower(tostring(option.name))
+    local isEnglish = string.find(name, "cut", 1, true) and string.find(name, "tree", 1, true)
+    local isRussian = string.find(name, "сруб", 1, true) and string.find(name, "дерев", 1, true)
+    return isEnglish or isRussian
+end
+
+local function moveOptionAfterCutTree(context, option)
+    if not context or not context.options or not option then return end
+
+    local optionIndex = nil
+    local cutTreeIndex = nil
+    for i = 1, #context.options do
+        local candidate = context.options[i]
+        if candidate == option then
+            optionIndex = i
+        elseif isVanillaCutTreeOption(candidate) then
+            cutTreeIndex = i
+        end
+    end
+
+    if not optionIndex or not cutTreeIndex then return end
+
+    local moved = table.remove(context.options, optionIndex)
+    if optionIndex < cutTreeIndex then
+        cutTreeIndex = cutTreeIndex - 1
+    end
+    table.insert(context.options, cutTreeIndex + 1, moved)
 end
 
 function CutThatTree.onTimedChop(worldobjects, playerObj, tree)
@@ -65,6 +110,8 @@ function CutThatTree.onFillWorldObjectContextMenu(player, context, worldobjects,
     end
 
     local option = context:addGetUpOption(CutThatTree.text("ContextMenu_CTT_ChopTimed"), worldobjects, CutThatTree.onTimedChop, playerObj, tree)
+    option.iconTexture = getContextIcon()
+    moveOptionAfterCutTree(context, option)
 
     if not CutThatTree.getBestAxe(playerObj) then
         addUnavailableTooltip(option, CutThatTree.text("Tooltip_CTT_NeedAxe"))

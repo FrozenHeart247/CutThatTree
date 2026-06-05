@@ -7,8 +7,8 @@ CTT_ChopMinigameUI = ISPanel:derive("CTT_ChopMinigameUI")
 CTT_ChopMinigameUI.instance = nil
 
 local PANEL_W = 460
-local PANEL_H = 520
-local BAR_X = 340
+local PANEL_H = 552
+local BAR_X = 378
 local BAR_Y = 64
 local BAR_W = 36
 local BAR_H = 296
@@ -16,8 +16,10 @@ local TRUNK_X = 48
 local TRUNK_Y = 54
 local TRUNK_W = 150
 local TRUNK_H = 420
-local STATUS_X = 232
-local STATUS_Y = 380
+local STATUS_X = 206
+local STATUS_Y = 376
+local STATUS_LINE_H = 22
+local RESULT_Y = 66
 local CANCEL_W = 86
 local CANCEL_H = 24
 local STRIKE_W = 86
@@ -260,7 +262,9 @@ function CTT_ChopMinigameUI:tryStrike()
     self.lastQuality = quality
     self.pendingStrike = true
     self.pendingUntil = nowMs() + 1250
-    CutThatTree.halo(self.playerObj, profile.text)
+    self.lastResultText = CutThatTree.text(profile.text)
+    self.lastResultQuality = quality
+    self.resultUntil = nowMs() + 1800
 
     local visualOnly = quality == "red" and hitCount <= 0
     local actionHitCount = visualOnly and 1 or hitCount
@@ -396,6 +400,16 @@ function CTT_ChopMinigameUI.drawTextCentered(ui, text, x, y, width, r, g, b, a, 
     ui:drawText(text, x + ((width - textW) / 2), y, r, g, b, a, font)
 end
 
+function CTT_ChopMinigameUI:drawTextShadow(text, x, y, r, g, b, a, font)
+    self:drawText(text, x + 1, y + 1, 0, 0, 0, a * 0.65, font)
+    self:drawText(text, x, y, r, g, b, a, font)
+end
+
+function CTT_ChopMinigameUI:drawTextCenteredShadow(text, x, y, width, r, g, b, a, font)
+    local textW = getTextManager():MeasureStringX(font, text)
+    self:drawTextShadow(text, x + ((width - textW) / 2), y, r, g, b, a, font)
+end
+
 function CTT_ChopMinigameUI:drawTrunk()
     local stage = self:getDifficultyStage()
     stage = CutThatTree.clamp(stage or 0, 0, 5)
@@ -443,39 +457,51 @@ end
 
 function CTT_ChopMinigameUI:drawStatus()
     local title = CutThatTree.text("UI_CTT_Title")
-    CTT_ChopMinigameUI.drawTextCentered(self, title, 0, 12, self.width, 1, 1, 1, 1, UIFont.Medium)
+    self:drawTextCenteredShadow(title, 0, 12, self.width, 1, 1, 1, 1, UIFont.Medium)
+
+    local headerY = RESULT_Y
+    if self.lastResultText and self.resultUntil and nowMs() <= self.resultUntil then
+        local r, g, b = 0.95, 0.95, 0.95
+        if self.lastResultQuality == "green" then
+            r, g, b = 0.32, 0.95, 0.46
+        elseif self.lastResultQuality == "yellow" then
+            r, g, b = 0.98, 0.82, 0.28
+        elseif self.lastResultQuality == "red" then
+            r, g, b = 0.95, 0.34, 0.26
+        end
+        self:drawTextShadow(self.lastResultText, STATUS_X, headerY, r, g, b, 1, UIFont.Small)
+        headerY = headerY + STATUS_LINE_H
+    end
 
     if self.combo and self.combo > 0 then
-        self:drawText(CutThatTree.text("UI_CTT_Combo", self.combo + 1), BAR_X - 70, 16, 0.30, 0.95, 0.46, 1, UIFont.Small)
+        self:drawTextShadow(CutThatTree.text("UI_CTT_Combo", self.combo + 1), STATUS_X, headerY, 0.30, 0.95, 0.46, 1, UIFont.Small)
     end
 
     local statusY = STATUS_Y
     local health = CutThatTree.getTreeHealth(self.tree)
     local maxHealth = CutThatTree.getTreeMaxHealth(self.tree) or self.initialTreeHealth
     if health and maxHealth then
-        self:drawText(CutThatTree.text("UI_CTT_HP", math.floor(health), math.floor(maxHealth)), STATUS_X, statusY, 0.9, 0.9, 0.9, 1, UIFont.Small)
+        self:drawTextShadow(CutThatTree.text("UI_CTT_HP", math.floor(health), math.floor(maxHealth)), STATUS_X, statusY, 0.9, 0.9, 0.9, 1, UIFont.Small)
     elseif health then
-        self:drawText(CutThatTree.text("UI_CTT_HPNoMax", math.floor(health)), STATUS_X, statusY, 0.9, 0.9, 0.9, 1, UIFont.Small)
+        self:drawTextShadow(CutThatTree.text("UI_CTT_HPNoMax", math.floor(health)), STATUS_X, statusY, 0.9, 0.9, 0.9, 1, UIFont.Small)
     end
 
     local damage = math.floor(self:getDamageFraction() * 100)
-    self:drawText(CutThatTree.text("UI_CTT_Damage", damage), STATUS_X, statusY + 18, 0.9, 0.9, 0.9, 1, UIFont.Small)
+    self:drawTextShadow(CutThatTree.text("UI_CTT_Damage", damage), STATUS_X, statusY + STATUS_LINE_H, 0.9, 0.9, 0.9, 1, UIFont.Small)
 
     local difficulty = math.floor(((self.lastBalance and self.lastBalance.treeDifficulty) or CutThatTree.getTreeDifficulty(self.tree)) * 100)
-    self:drawText(CutThatTree.text("UI_CTT_Difficulty", difficulty), STATUS_X, statusY + 36, 0.8, 0.8, 0.8, 1, UIFont.Small)
+    self:drawTextShadow(CutThatTree.text("UI_CTT_Difficulty", difficulty), STATUS_X, statusY + (STATUS_LINE_H * 2), 0.8, 0.8, 0.8, 1, UIFont.Small)
 
     local bank = math.floor(self.impactBank * 100)
-    self:drawText(CutThatTree.text("UI_CTT_ImpactBank", bank), STATUS_X, statusY + 54, 0.75, 0.75, 0.75, 1, UIFont.Small)
+    self:drawTextShadow(CutThatTree.text("UI_CTT_ImpactBank", bank), STATUS_X, statusY + (STATUS_LINE_H * 3), 0.75, 0.75, 0.75, 1, UIFont.Small)
 
     local endurance = math.floor(CutThatTree.getEndurance(self.playerObj) * 100)
-    self:drawText(CutThatTree.text("UI_CTT_Endurance", endurance), STATUS_X, statusY + 72, 0.68, 0.82, 0.95, 1, UIFont.Small)
+    self:drawTextShadow(CutThatTree.text("UI_CTT_Endurance", endurance), STATUS_X, statusY + (STATUS_LINE_H * 4), 0.68, 0.82, 0.95, 1, UIFont.Small)
 
     local axe = self.playerObj and self.playerObj:getPrimaryHandItem()
     local sharpness = math.floor(CutThatTree.getToolSharpness(axe) * 100)
-    self:drawText(CutThatTree.text("UI_CTT_Sharpness", sharpness), STATUS_X, statusY + 90, 0.92, 0.78, 0.55, 1, UIFont.Small)
+    self:drawTextShadow(CutThatTree.text("UI_CTT_Sharpness", sharpness), STATUS_X, statusY + (STATUS_LINE_H * 5), 0.92, 0.78, 0.55, 1, UIFont.Small)
 
-    local hintColor = self.pendingStrike and 0.45 or 0.95
-    CTT_ChopMinigameUI.drawTextCentered(self, CutThatTree.text("UI_CTT_Hint"), BAR_X - 10, BAR_Y + BAR_H + 10, BAR_W + 20, hintColor, hintColor, hintColor, 1, UIFont.Small)
 end
 
 function CTT_ChopMinigameUI:prerender()
@@ -522,6 +548,9 @@ function CTT_ChopMinigameUI:new(x, y, width, height, playerObj, tree)
     o.lastHandledKeyMs = 0
     o.strikeKeyDown = false
     o.cancelKeyDown = false
+    o.lastResultText = nil
+    o.lastResultQuality = nil
+    o.resultUntil = 0
     return o
 end
 

@@ -1,4 +1,3 @@
 ContextMenu_RU = {
-    ContextMenu_CTT_ChopTimed = "Рубить с таймингом",
+    ContextMenu_CTT_ChopTimed = "Cut That Tree!",
 }
-

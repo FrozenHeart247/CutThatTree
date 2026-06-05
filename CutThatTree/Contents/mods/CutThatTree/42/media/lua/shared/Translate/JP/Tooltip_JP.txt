@@ -1,0 +1,5 @@
+Tooltip_JP = {
+    Tooltip_CTT_NeedAxe = "木を切るタグを持つ斧または別の道具が必要です。",
+    Tooltip_CTT_AlreadyOpen = "伐採ミニゲームはすでに開いています。",
+}
+

@@ -13,26 +13,30 @@ CutThatTree.Settings = {
     markerMaxSpeed = 1.42,
     yellowImpact = 0.55,
     redImpactPenalty = 0.20,
-    maxTreeDistance = 1.2,
+    maxTreeDistance = 2.0,
     damageStageGreenPenalty = 0.010,
     damageStageYellowPenalty = 0.006,
+    damageProgressGreenPenalty = 0.055,
+    damageProgressYellowPenalty = 0.025,
+    damageProgressSpeedBonus = 0.055,
     comboStart = 3,
     comboMax = 5,
     comboImpactBonus = 0.18,
+    comboSpeedBonus = 0.070,
     redInstabilityMax = 4,
     redTargetShift = 0.035,
     hitForgiveness = 0.020,
     sharpnessGreenRoll = 36,
     sharpnessGreenLoss = 0.003,
     sharpnessYellowRoll = 1,
-    sharpnessYellowLoss = 0.004,
+    sharpnessYellowLoss = 0.006,
     sharpnessRedRoll = 1,
-    sharpnessRedLoss = 0.022,
+    sharpnessRedLoss = 0.110,
 }
 
 CutThatTree.Text = {
     EN = {
-        ContextMenu_CTT_ChopTimed = "Chop with timing",
+        ContextMenu_CTT_ChopTimed = "Cut That Tree!",
         Tooltip_CTT_NeedAxe = "Requires an axe or another tool tagged for chopping trees.",
         Tooltip_CTT_AlreadyOpen = "A chopping minigame is already open.",
         UI_CTT_Title = "Cut That Tree",
@@ -42,7 +46,7 @@ CutThatTree.Text = {
         UI_CTT_ImpactBank = "Rhythm: %1%%",
         UI_CTT_Endurance = "Endurance: %1%%",
         UI_CTT_Sharpness = "Sharpness: %1%%",
-        UI_CTT_Difficulty = "Tree: %1%%",
+        UI_CTT_Difficulty = "Tree difficulty: %1%%",
         UI_CTT_Combo = "Combo: x%1",
         UI_CTT_Hint = "X",
         UI_CTT_Strike = "Hit",
@@ -54,7 +58,7 @@ CutThatTree.Text = {
         UI_CTT_Result_Red = "Bad swing",
     },
     RU = {
-        ContextMenu_CTT_ChopTimed = "Рубить с таймингом",
+        ContextMenu_CTT_ChopTimed = "Cut That Tree!",
         Tooltip_CTT_NeedAxe = "Нужен топор или другой инструмент с тегом рубки деревьев.",
         Tooltip_CTT_AlreadyOpen = "Миниигра рубки уже открыта.",
         UI_CTT_Title = "Cut That Tree",
@@ -63,7 +67,7 @@ CutThatTree.Text = {
         UI_CTT_HPNoMax = "HP дерева: %1",
         UI_CTT_ImpactBank = "Ритм: %1%%",
         UI_CTT_Endurance = "Выносливость: %1%%",
-        UI_CTT_Difficulty = "Дерево: %1%%",
+        UI_CTT_Difficulty = "Сложность дерева: %1%%",
         UI_CTT_Combo = "Комбо: x%1",
         UI_CTT_Hint = "X",
         UI_CTT_Strike = "Удар",
@@ -210,12 +214,6 @@ function CutThatTree.getToolConditionSnapshot(tool)
     local ok, value = pcall(function() return tool:getCondition() end)
     if ok and value ~= nil then snapshot.condition = value end
 
-    ok, value = pcall(function() return tool:getHeadCondition() end)
-    if ok and value ~= nil then snapshot.headCondition = value end
-
-    ok, value = pcall(function() return tool:getHandleCondition() end)
-    if ok and value ~= nil then snapshot.handleCondition = value end
-
     return snapshot
 end
 
@@ -226,20 +224,6 @@ function CutThatTree.restoreToolConditionSnapshot(tool, snapshot)
         local ok, current = pcall(function() return tool:getCondition() end)
         if ok and current ~= nil and current < snapshot.condition then
             pcall(function() tool:setCondition(snapshot.condition) end)
-        end
-    end
-
-    if snapshot.headCondition ~= nil then
-        local ok, current = pcall(function() return tool:getHeadCondition() end)
-        if ok and current ~= nil and current < snapshot.headCondition then
-            pcall(function() tool:setHeadCondition(snapshot.headCondition) end)
-        end
-    end
-
-    if snapshot.handleCondition ~= nil then
-        local ok, current = pcall(function() return tool:getHandleCondition() end)
-        if ok and current ~= nil and current < snapshot.handleCondition then
-            pcall(function() tool:setHandleCondition(snapshot.handleCondition) end)
         end
     end
 end
@@ -335,6 +319,9 @@ function CutThatTree.getControlBalance(playerObj, tree, tool, stage, combo, inst
 
     local lowEndurance = 1.0 - endurance
     local comboBonus = combo * 0.004
+    local healthFraction = CutThatTree.getTreeHealthFraction(tree)
+    local damageProgress = healthFraction and (1.0 - healthFraction) or clamp(stage / 5.0, 0.0, 1.0)
+    local damagePressure = math.sqrt(clamp(damageProgress, 0.0, 1.0))
 
     local green = settings.greenBase +
         (skill * 0.009) +
@@ -343,6 +330,7 @@ function CutThatTree.getControlBalance(playerObj, tree, tool, stage, combo, inst
         comboBonus +
         toolControl.greenBonus -
         (stage * settings.damageStageGreenPenalty) -
+        (damagePressure * settings.damageProgressGreenPenalty) -
         (treeDifficulty * 0.034) -
         (lowEndurance * 0.020) -
         (fatigue * 0.030) -
@@ -357,6 +345,7 @@ function CutThatTree.getControlBalance(playerObj, tree, tool, stage, combo, inst
         (combo * 0.003) +
         toolControl.yellowBonus -
         (stage * settings.damageStageYellowPenalty) -
+        (damagePressure * settings.damageProgressYellowPenalty) -
         (treeDifficulty * 0.022) -
         (fatigue * 0.018) -
         (pain * 0.014) -
@@ -373,6 +362,8 @@ function CutThatTree.getControlBalance(playerObj, tree, tool, stage, combo, inst
         (rain * 0.050) +
         (darkness * 0.060) +
         (instability * 0.150) +
+        (combo * settings.comboSpeedBonus) +
+        (damagePressure * settings.damageProgressSpeedBonus) +
         toolControl.speedBonus -
         (skill * 0.018) -
         (maintenance * 0.006)
