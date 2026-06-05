@@ -74,8 +74,12 @@ end
 function CTT_ChopStrikeAction:applyStrike()
     if self.applied then return end
     self.applied = true
+    local treeArgs = CutThatTree.getTreeSquareArgs(self.tree)
 
     if not CutThatTree.isValidTree(self.tree) or not self.axe then
+        if isServer() and CutThatTree.sendTreeState then
+            CutThatTree.sendTreeState(self.character, self.tree, treeArgs)
+        end
         self:forceDone()
         return
     end
@@ -111,6 +115,9 @@ function CTT_ChopStrikeAction:applyStrike()
     self:useEndurance()
     CutThatTree.damageTool(self.character, self.axe, self.extraWearRoll or 0)
     CutThatTree.damageToolSharpness(self.character, self.axe, self.quality)
+    if isServer() and CutThatTree.sendTreeState then
+        CutThatTree.sendTreeState(self.character, self.tree, treeArgs)
+    end
     self:forceDone()
 end
 

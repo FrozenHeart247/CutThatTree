@@ -268,6 +268,56 @@ function CutThatTree.getTreeMaxHealth(tree)
     return nil
 end
 
+function CutThatTree.getTreeSquareArgs(tree)
+    if not tree then return nil end
+
+    local ok, square = pcall(function() return tree:getSquare() end)
+    if not ok or not square then return nil end
+
+    return {
+        x = square:getX(),
+        y = square:getY(),
+        z = square:getZ(),
+    }
+end
+
+function CutThatTree.findTreeAt(args)
+    if not args or not args.x or not args.y or args.z == nil or not getCell then return nil end
+
+    local square = getCell():getGridSquare(args.x, args.y, args.z)
+    if square and square:HasTree() then
+        return square:getTree()
+    end
+    return nil
+end
+
+function CutThatTree.isSameTreeSquare(tree, args)
+    local treeArgs = CutThatTree.getTreeSquareArgs(tree)
+    return treeArgs and args and
+        treeArgs.x == args.x and
+        treeArgs.y == args.y and
+        treeArgs.z == args.z
+end
+
+function CutThatTree.getTreeStateArgs(tree, fallbackArgs)
+    local args = CutThatTree.getTreeSquareArgs(tree) or fallbackArgs
+    if not args then return nil end
+
+    local state = {
+        x = args.x,
+        y = args.y,
+        z = args.z,
+        valid = CutThatTree.isValidTree(tree),
+    }
+
+    local health = CutThatTree.getTreeHealth(tree)
+    local maxHealth = CutThatTree.getTreeMaxHealth(tree)
+    if health ~= nil then state.health = health end
+    if maxHealth ~= nil then state.maxHealth = maxHealth end
+
+    return state
+end
+
 function CutThatTree.getTreeHealthFraction(tree)
     local health = CutThatTree.getTreeHealth(tree)
     local maxHealth = CutThatTree.getTreeMaxHealth(tree)

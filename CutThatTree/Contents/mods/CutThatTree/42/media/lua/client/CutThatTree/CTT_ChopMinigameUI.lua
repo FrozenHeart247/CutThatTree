@@ -6,6 +6,8 @@ require "TimedActions/CTT_ChopStrikeAction"
 CTT_ChopMinigameUI = ISPanel:derive("CTT_ChopMinigameUI")
 CTT_ChopMinigameUI.instance = nil
 
+local MODULE = "CutThatTree"
+local STATE_SYNC_INTERVAL = 1200
 local PANEL_W = 460
 local PANEL_H = 552
 local BAR_X = 378
@@ -61,6 +63,7 @@ function CTT_ChopMinigameUI.open(playerObj, tree)
     ui:bringToTop()
     ui:setWantKeyEvents(true)
     CTT_ChopMinigameUI.instance = ui
+    ui:requestTreeState(0)
     return ui
 end
 
@@ -94,10 +97,15 @@ function CTT_ChopMinigameUI:onCancelButton()
 end
 
 function CTT_ChopMinigameUI:isTreeGone()
+    if self.syncedTreeValid == false then return true end
     return not CutThatTree.isValidTree(self.tree)
 end
 
 function CTT_ChopMinigameUI:getDamageFraction()
+    if self.syncedTreeHealth and self.syncedTreeMaxHealth and self.syncedTreeMaxHealth > 0 then
+        return CutThatTree.clamp(1.0 - (self.syncedTreeHealth / self.syncedTreeMaxHealth), 0.0, 1.0)
+    end
+
     local healthFraction = CutThatTree.getTreeHealthFraction(self.tree)
     if healthFraction then
         return 1.0 - healthFraction
@@ -121,21 +129,65 @@ function CTT_ChopMinigameUI:close()
     self:removeFromUIManager()
 end
 
+function CTT_ChopMinigameUI:requestTreeState(delayMs)
+    if not isClient() or not sendClientCommand or not self.playerObj then return end
+    if not CutThatTree.isValidTree(self.tree) then return end
+
+    local current = nowMs()
+    delayMs = delayMs or 0
+    if self.nextTreeStateRequest and current + delayMs < self.nextTreeStateRequest then return end
+
+    local args = CutThatTree.getTreeSquareArgs(self.tree)
+    if not args then return end
+
+    self.nextTreeStateRequest = current + delayMs + STATE_SYNC_INTERVAL
+    sendClientCommand(self.playerObj, MODULE, "RequestTreeState", args)
+end
+
+function CTT_ChopMinigameUI:onTreeState(args)
+    if not CutThatTree.isSameTreeSquare(self.tree, args) then return end
+
+    self.syncedTreeValid = args.valid ~= false
+    self.syncedTreeHealth = args.health
+    self.syncedTreeMaxHealth = args.maxHealth
+    self.syncedToolSharpness = args.toolSharpness
+    self.syncedToolCondition = args.toolCondition
+    self.syncedEndurance = args.endurance
+    self.lastTreeStateMs = nowMs()
+
+    if self.syncedTreeValid == false then
+        self:close()
+        return
+    end
+
+    local damage = self:getDamageFraction()
+    local stage = 0
+    if damage >= 0.95 then stage = 5
+    elseif damage >= 0.75 then stage = 4
+    elseif damage >= 0.50 then stage = 3
+    elseif damage >= 0.25 then stage = 2
+    elseif damage > 0.02 then stage = 1
+    end
+    if stage > self.visualStage then
+        self.visualStage = stage
+    end
+end
+
 function CTT_ChopMinigameUI:isTooFar()
     return CutThatTree.getTreeDistance(self.playerObj, self.tree) > CutThatTree.Settings.maxTreeDistance
 end
 
 function CTT_ChopMinigameUI:getDifficultyStage()
     local stage = CutThatTree.getDamageStage(self.tree)
-    if stage == 0 then
-        local damage = self:getDamageFraction()
-        if damage >= 0.95 then stage = 5
-        elseif damage >= 0.75 then stage = 4
-        elseif damage >= 0.50 then stage = 3
-        elseif damage >= 0.25 then stage = 2
-        elseif damage > 0.02 then stage = 1
-        end
+    local damage = self:getDamageFraction()
+    local damageStage = 0
+    if damage >= 0.95 then damageStage = 5
+    elseif damage >= 0.75 then damageStage = 4
+    elseif damage >= 0.50 then damageStage = 3
+    elseif damage >= 0.25 then damageStage = 2
+    elseif damage > 0.02 then damageStage = 1
     end
+    stage = math.max(stage or 0, damageStage)
 
     if stage > self.visualStage then
         self.visualStage = stage
@@ -322,6 +374,8 @@ function CTT_ChopMinigameUI:update()
         return
     end
 
+    self:requestTreeState()
+
     if self:pollKeys() then
         return
     end
@@ -478,8 +532,8 @@ function CTT_ChopMinigameUI:drawStatus()
     end
 
     local statusY = STATUS_Y
-    local health = CutThatTree.getTreeHealth(self.tree)
-    local maxHealth = CutThatTree.getTreeMaxHealth(self.tree) or self.initialTreeHealth
+    local health = self.syncedTreeHealth or CutThatTree.getTreeHealth(self.tree)
+    local maxHealth = self.syncedTreeMaxHealth or CutThatTree.getTreeMaxHealth(self.tree) or self.initialTreeHealth
     if health and maxHealth then
         self:drawTextShadow(CutThatTree.text("UI_CTT_HP", math.floor(health), math.floor(maxHealth)), STATUS_X, statusY, 0.9, 0.9, 0.9, 1, UIFont.Small)
     elseif health then
@@ -495,11 +549,11 @@ function CTT_ChopMinigameUI:drawStatus()
     local bank = math.floor(self.impactBank * 100)
     self:drawTextShadow(CutThatTree.text("UI_CTT_ImpactBank", bank), STATUS_X, statusY + (STATUS_LINE_H * 3), 0.75, 0.75, 0.75, 1, UIFont.Small)
 
-    local endurance = math.floor(CutThatTree.getEndurance(self.playerObj) * 100)
+    local endurance = math.floor((self.syncedEndurance or CutThatTree.getEndurance(self.playerObj)) * 100)
     self:drawTextShadow(CutThatTree.text("UI_CTT_Endurance", endurance), STATUS_X, statusY + (STATUS_LINE_H * 4), 0.68, 0.82, 0.95, 1, UIFont.Small)
 
     local axe = self.playerObj and self.playerObj:getPrimaryHandItem()
-    local sharpness = math.floor(CutThatTree.getToolSharpness(axe) * 100)
+    local sharpness = math.floor((self.syncedToolSharpness or CutThatTree.getToolSharpness(axe)) * 100)
     self:drawTextShadow(CutThatTree.text("UI_CTT_Sharpness", sharpness), STATUS_X, statusY + (STATUS_LINE_H * 5), 0.92, 0.78, 0.55, 1, UIFont.Small)
 
 end
@@ -551,7 +605,24 @@ function CTT_ChopMinigameUI:new(x, y, width, height, playerObj, tree)
     o.lastResultText = nil
     o.lastResultQuality = nil
     o.resultUntil = 0
+    o.syncedTreeValid = nil
+    o.syncedTreeHealth = nil
+    o.syncedTreeMaxHealth = nil
+    o.syncedToolSharpness = nil
+    o.syncedToolCondition = nil
+    o.syncedEndurance = nil
+    o.lastTreeStateMs = 0
+    o.nextTreeStateRequest = 0
     return o
+end
+
+local function onServerCommand(module, command, args)
+    if module ~= MODULE then return end
+    if command ~= "TreeState" then return end
+
+    if CTT_ChopMinigameUI.instance then
+        CTT_ChopMinigameUI.instance:onTreeState(args)
+    end
 end
 
 local function onKeyStartPressed(key)
@@ -566,5 +637,8 @@ local function onKeyPressed(key)
     end
 end
 
+if Events.OnServerCommand then
+    Events.OnServerCommand.Add(onServerCommand)
+end
 Events.OnKeyStartPressed.Add(onKeyStartPressed)
 Events.OnKeyPressed.Add(onKeyPressed)

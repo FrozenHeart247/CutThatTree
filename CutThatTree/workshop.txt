@@ -1,5 +1,5 @@
-version=1
+version=1.0
 title=Cut That Tree
-description=Interactive tree chopping prototype for Project Zomboid Build 42.
+description=Interactive tree chopping minigame for Project Zomboid Build 42.
 tags=Build 42;Gameplay;UI
 visibility=public
