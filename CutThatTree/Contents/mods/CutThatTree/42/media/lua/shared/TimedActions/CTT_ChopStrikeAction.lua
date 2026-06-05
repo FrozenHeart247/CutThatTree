@@ -80,13 +80,25 @@ function CTT_ChopStrikeAction:applyStrike()
         return
     end
 
-    if self.hitCount and self.hitCount > 0 then
+    if self.hitCount and self.hitCount > 0 and not self.visualOnly then
+        local greenConditionSnapshot = nil
+        if self.quality == "green" then
+            greenConditionSnapshot = CutThatTree.getToolConditionSnapshot(self.axe)
+        end
+
         for _ = 1, self.hitCount do
             if CutThatTree.isValidTree(self.tree) then
                 self.tree:WeaponHit(self.character, self.axe)
             end
         end
+
+        if greenConditionSnapshot then
+            CutThatTree.restoreToolConditionSnapshot(self.axe, greenConditionSnapshot)
+        end
     else
+        if self.visualOnly and not isServer() and CutThatTree.isValidTree(self.tree) then
+            pcall(function() self.tree:WeaponHitEffects(self.character, self.axe) end)
+        end
         CutThatTree.addNoise(self.character, self.noiseRadius or 12)
     end
 
@@ -98,6 +110,7 @@ function CTT_ChopStrikeAction:applyStrike()
 
     self:useEndurance()
     CutThatTree.damageTool(self.character, self.axe, self.extraWearRoll or 0)
+    CutThatTree.damageToolSharpness(self.character, self.axe, self.quality)
     self:forceDone()
 end
 
@@ -135,6 +148,8 @@ function CTT_ChopStrikeAction:useEndurance()
         use = use * (1.0 + ((self.hitCount - 1) * 0.35))
     end
 
+    use = use * 0.5
+
     CutThatTree.removeEndurance(self.character, use)
 end
 
@@ -143,11 +158,12 @@ function CTT_ChopStrikeAction:serverStart()
     emulateAnimEvent(self.netAction, 1500, "ChopTree", nil)
 end
 
-function CTT_ChopStrikeAction:new(character, tree, quality, hitCount, enduranceMultiplier, extraWearRoll, noiseRadius)
+function CTT_ChopStrikeAction:new(character, tree, quality, hitCount, enduranceMultiplier, extraWearRoll, noiseRadius, visualOnly)
     local o = ISBaseTimedAction.new(self, character)
     o.tree = tree
     o.quality = quality or "red"
     o.hitCount = hitCount or 0
+    o.visualOnly = visualOnly == true
     o.enduranceMultiplier = enduranceMultiplier or 1.0
     o.extraWearRoll = extraWearRoll or 0
     o.noiseRadius = noiseRadius or 12

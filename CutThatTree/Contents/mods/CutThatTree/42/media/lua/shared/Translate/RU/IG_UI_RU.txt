@@ -5,6 +5,7 @@ IG_UI_RU = {
     UI_CTT_HPNoMax = "HP дерева: %1",
     UI_CTT_ImpactBank = "Ритм: %1%%",
     UI_CTT_Endurance = "Выносливость: %1%%",
+    UI_CTT_Sharpness = "Острота: %1%%",
     UI_CTT_Difficulty = "Дерево: %1%%",
     UI_CTT_Combo = "Комбо: x%1",
     UI_CTT_Hint = "X",

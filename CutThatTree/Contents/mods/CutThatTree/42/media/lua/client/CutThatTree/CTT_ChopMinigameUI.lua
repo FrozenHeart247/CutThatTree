@@ -6,20 +6,41 @@ require "TimedActions/CTT_ChopStrikeAction"
 CTT_ChopMinigameUI = ISPanel:derive("CTT_ChopMinigameUI")
 CTT_ChopMinigameUI.instance = nil
 
-local PANEL_W = 380
-local PANEL_H = 320
-local BAR_X = 300
-local BAR_Y = 42
-local BAR_W = 34
-local BAR_H = 164
-local TRUNK_X = 34
-local TRUNK_Y = 44
-local TRUNK_W = 184
-local TRUNK_H = 146
+local PANEL_W = 460
+local PANEL_H = 520
+local BAR_X = 340
+local BAR_Y = 64
+local BAR_W = 36
+local BAR_H = 296
+local TRUNK_X = 48
+local TRUNK_Y = 54
+local TRUNK_W = 150
+local TRUNK_H = 420
+local STATUS_X = 232
+local STATUS_Y = 380
 local CANCEL_W = 86
 local CANCEL_H = 24
 local STRIKE_W = 86
 local STRIKE_H = 24
+local TEXTURE_DIR = "media/textures/"
+local textureCache = {}
+local trunkTextureNames = {
+    [0] = "trunk_base",
+    [1] = "trunk_cut_01",
+    [2] = "trunk_cut_02",
+    [3] = "trunk_cut_03",
+    [4] = "trunk_cut_04",
+    [5] = "trunk_cut_05",
+}
+
+local function getMinigameTexture(name)
+    if textureCache[name] == nil then
+        local ok, texture = pcall(function() return getTexture(TEXTURE_DIR .. name .. ".png") end)
+        textureCache[name] = ok and texture or false
+    end
+    if textureCache[name] == false then return nil end
+    return textureCache[name]
+end
 
 local function nowMs()
     return getTimestampMs()
@@ -155,7 +176,8 @@ end
 
 function CTT_ChopMinigameUI:getQuality()
     local marker = self.visibleMarker or self.marker
-    if marker >= self.greenMin and marker <= self.greenMax then
+    local forgiveness = CutThatTree.Settings.hitForgiveness or 0
+    if marker >= self.greenMin - forgiveness and marker <= self.greenMax + forgiveness then
         return "green"
     end
     if marker >= self.yellowMin and marker <= self.yellowMax then
@@ -240,14 +262,18 @@ function CTT_ChopMinigameUI:tryStrike()
     self.pendingUntil = nowMs() + 1250
     CutThatTree.halo(self.playerObj, profile.text)
 
+    local visualOnly = quality == "red" and hitCount <= 0
+    local actionHitCount = visualOnly and 1 or hitCount
+
     ISTimedActionQueue.add(CTT_ChopStrikeAction:new(
         self.playerObj,
         self.tree,
         quality,
-        hitCount,
+        actionHitCount,
         profile.enduranceMultiplier,
         CutThatTree.adjustWearRoll(profile.extraWearRoll, self.playerObj, axe, quality),
-        profile.noiseRadius
+        profile.noiseRadius,
+        visualOnly
     ))
 
     self:rollTarget()
@@ -371,29 +397,31 @@ function CTT_ChopMinigameUI.drawTextCentered(ui, text, x, y, width, r, g, b, a, 
 end
 
 function CTT_ChopMinigameUI:drawTrunk()
+    local stage = self:getDifficultyStage()
+    stage = CutThatTree.clamp(stage or 0, 0, 5)
+
+    local texture = getMinigameTexture(trunkTextureNames[stage] or "trunk_base")
+    if texture then
+        self:drawRect(TRUNK_X + 8, TRUNK_Y + 14, TRUNK_W - 16, TRUNK_H - 20, 0.28, 0, 0, 0)
+        self:drawTextureScaled(texture, TRUNK_X, TRUNK_Y, TRUNK_W, TRUNK_H, 1.0, 1, 1, 1)
+        return
+    end
+
     self:drawRect(TRUNK_X, TRUNK_Y, TRUNK_W, TRUNK_H, 1.0, 0.22, 0.14, 0.08)
     self:drawRectBorder(TRUNK_X, TRUNK_Y, TRUNK_W, TRUNK_H, 1.0, 0.45, 0.32, 0.20)
 
     for i = 0, 6 do
-        local x = TRUNK_X + 14 + (i * 25)
-        self:drawRect(x, TRUNK_Y + 6, 3, TRUNK_H - 12, 0.28, 0.52, 0.36, 0.22)
+        local x = TRUNK_X + 12 + (i * ((TRUNK_W - 24) / 6))
+        self:drawRect(x, TRUNK_Y + 8, 3, TRUNK_H - 16, 0.28, 0.52, 0.36, 0.22)
     end
 
-    local stage = self:getDifficultyStage()
     if stage <= 0 then return end
 
-    local cuts = math.min(6, stage + 1)
-    for i = 1, cuts do
-        local y = TRUNK_Y + 42 + (i * 10)
-        local cutW = 42 + (stage * 7) - (i * 2)
-        local cutX = TRUNK_X + TRUNK_W - 34 - cutW
-        self:drawRect(cutX, y, cutW, 5, 0.95, 0.74, 0.53, 0.32)
-        self:drawRect(cutX + 8, y + 5, cutW - 10, 3, 0.95, 0.12, 0.08, 0.04)
-    end
-
-    if stage >= 4 then
-        self:drawRect(TRUNK_X + TRUNK_W - 88, TRUNK_Y + 72, 70, 28, 0.70, 0.08, 0.04, 0.02)
-    end
+    local cutY = TRUNK_Y + (TRUNK_H * 0.58)
+    local cutW = math.min(TRUNK_W - 18, 42 + (stage * 18))
+    local cutX = TRUNK_X + ((TRUNK_W - cutW) / 2)
+    self:drawRect(cutX, cutY, cutW, 8, 0.95, 0.74, 0.53, 0.35)
+    self:drawRect(cutX + 10, cutY + 8, cutW - 20, 4, 0.95, 0.12, 0.08, 0.05)
 end
 
 function CTT_ChopMinigameUI:drawBar()
@@ -408,7 +436,7 @@ function CTT_ChopMinigameUI:drawBar()
     local greenH = (self.greenMax - self.greenMin) * BAR_H
     self:drawRect(BAR_X + 3, greenY, BAR_W - 6, greenH, 0.95, 0.24, 0.78, 0.30)
 
-    local markerY = BAR_Y + (self.marker * BAR_H)
+    local markerY = BAR_Y + ((self.visibleMarker or self.marker) * BAR_H)
     self:drawRect(BAR_X - 9, markerY - 3, BAR_W + 18, 6, 1.0, 0.95, 0.95, 0.95)
     self:drawRectBorder(BAR_X - 9, markerY - 3, BAR_W + 18, 6, 1.0, 0.08, 0.08, 0.08)
 end
@@ -421,35 +449,45 @@ function CTT_ChopMinigameUI:drawStatus()
         self:drawText(CutThatTree.text("UI_CTT_Combo", self.combo + 1), BAR_X - 70, 16, 0.30, 0.95, 0.46, 1, UIFont.Small)
     end
 
-    local statusY = TRUNK_Y + TRUNK_H + 8
+    local statusY = STATUS_Y
     local health = CutThatTree.getTreeHealth(self.tree)
     local maxHealth = CutThatTree.getTreeMaxHealth(self.tree) or self.initialTreeHealth
     if health and maxHealth then
-        self:drawText(CutThatTree.text("UI_CTT_HP", math.floor(health), math.floor(maxHealth)), TRUNK_X, statusY, 0.9, 0.9, 0.9, 1, UIFont.Small)
+        self:drawText(CutThatTree.text("UI_CTT_HP", math.floor(health), math.floor(maxHealth)), STATUS_X, statusY, 0.9, 0.9, 0.9, 1, UIFont.Small)
     elseif health then
-        self:drawText(CutThatTree.text("UI_CTT_HPNoMax", math.floor(health)), TRUNK_X, statusY, 0.9, 0.9, 0.9, 1, UIFont.Small)
+        self:drawText(CutThatTree.text("UI_CTT_HPNoMax", math.floor(health)), STATUS_X, statusY, 0.9, 0.9, 0.9, 1, UIFont.Small)
     end
 
     local damage = math.floor(self:getDamageFraction() * 100)
-    self:drawText(CutThatTree.text("UI_CTT_Damage", damage), TRUNK_X, statusY + 18, 0.9, 0.9, 0.9, 1, UIFont.Small)
+    self:drawText(CutThatTree.text("UI_CTT_Damage", damage), STATUS_X, statusY + 18, 0.9, 0.9, 0.9, 1, UIFont.Small)
 
     local difficulty = math.floor(((self.lastBalance and self.lastBalance.treeDifficulty) or CutThatTree.getTreeDifficulty(self.tree)) * 100)
-    self:drawText(CutThatTree.text("UI_CTT_Difficulty", difficulty), TRUNK_X, statusY + 36, 0.8, 0.8, 0.8, 1, UIFont.Small)
+    self:drawText(CutThatTree.text("UI_CTT_Difficulty", difficulty), STATUS_X, statusY + 36, 0.8, 0.8, 0.8, 1, UIFont.Small)
 
     local bank = math.floor(self.impactBank * 100)
-    self:drawText(CutThatTree.text("UI_CTT_ImpactBank", bank), TRUNK_X, statusY + 54, 0.75, 0.75, 0.75, 1, UIFont.Small)
+    self:drawText(CutThatTree.text("UI_CTT_ImpactBank", bank), STATUS_X, statusY + 54, 0.75, 0.75, 0.75, 1, UIFont.Small)
 
     local endurance = math.floor(CutThatTree.getEndurance(self.playerObj) * 100)
-    self:drawText(CutThatTree.text("UI_CTT_Endurance", endurance), TRUNK_X, statusY + 72, 0.68, 0.82, 0.95, 1, UIFont.Small)
+    self:drawText(CutThatTree.text("UI_CTT_Endurance", endurance), STATUS_X, statusY + 72, 0.68, 0.82, 0.95, 1, UIFont.Small)
+
+    local axe = self.playerObj and self.playerObj:getPrimaryHandItem()
+    local sharpness = math.floor(CutThatTree.getToolSharpness(axe) * 100)
+    self:drawText(CutThatTree.text("UI_CTT_Sharpness", sharpness), STATUS_X, statusY + 90, 0.92, 0.78, 0.55, 1, UIFont.Small)
 
     local hintColor = self.pendingStrike and 0.45 or 0.95
-    self:drawText(CutThatTree.text("UI_CTT_Hint"), BAR_X - 38, BAR_Y + BAR_H + 12, hintColor, hintColor, hintColor, 1, UIFont.Small)
+    CTT_ChopMinigameUI.drawTextCentered(self, CutThatTree.text("UI_CTT_Hint"), BAR_X - 10, BAR_Y + BAR_H + 10, BAR_W + 20, hintColor, hintColor, hintColor, 1, UIFont.Small)
 end
 
 function CTT_ChopMinigameUI:prerender()
     self:advanceMarker()
     ISPanel.prerender(self)
-    self:drawRect(0, 0, self.width, self.height, 0.88, 0.03, 0.03, 0.03)
+    local bg = getMinigameTexture("minigame_bg")
+    if bg then
+        self:drawTextureScaled(bg, 0, 0, self.width, self.height, 1.0, 1, 1, 1)
+        self:drawRect(0, 0, self.width, self.height, 0.18, 0, 0, 0)
+    else
+        self:drawRect(0, 0, self.width, self.height, 0.88, 0.03, 0.03, 0.03)
+    end
     self:drawRectBorder(0, 0, self.width, self.height, 1.0, 0.65, 0.65, 0.65)
 end
 

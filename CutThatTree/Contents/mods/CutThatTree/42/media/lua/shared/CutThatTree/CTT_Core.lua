@@ -21,6 +21,13 @@ CutThatTree.Settings = {
     comboImpactBonus = 0.18,
     redInstabilityMax = 4,
     redTargetShift = 0.035,
+    hitForgiveness = 0.020,
+    sharpnessGreenRoll = 36,
+    sharpnessGreenLoss = 0.003,
+    sharpnessYellowRoll = 1,
+    sharpnessYellowLoss = 0.004,
+    sharpnessRedRoll = 1,
+    sharpnessRedLoss = 0.022,
 }
 
 CutThatTree.Text = {
@@ -34,6 +41,7 @@ CutThatTree.Text = {
         UI_CTT_HPNoMax = "Tree HP: %1",
         UI_CTT_ImpactBank = "Rhythm: %1%%",
         UI_CTT_Endurance = "Endurance: %1%%",
+        UI_CTT_Sharpness = "Sharpness: %1%%",
         UI_CTT_Difficulty = "Tree: %1%%",
         UI_CTT_Combo = "Combo: x%1",
         UI_CTT_Hint = "X",
@@ -166,6 +174,76 @@ function CutThatTree.getToolConditionFraction(tool)
     return 1.0
 end
 
+function CutThatTree.getToolSharpness(tool)
+    if not tool then return 1.0 end
+
+    local ok, value = pcall(function() return tool:getSharpness() end)
+    if ok and value ~= nil then
+        return clamp(value, 0.0, 1.0)
+    end
+
+    local okModData, modData = pcall(function() return tool:getModData() end)
+    if okModData and modData and modData.CTT_Sharpness ~= nil then
+        return clamp(modData.CTT_Sharpness, 0.0, 1.0)
+    end
+    return 1.0
+end
+
+function CutThatTree.setToolSharpness(tool, value)
+    if not tool then return false end
+
+    value = clamp(value, 0.0, 1.0)
+    local ok = pcall(function() tool:setSharpness(value) end)
+
+    local okModData, modData = pcall(function() return tool:getModData() end)
+    if okModData and modData then
+        modData.CTT_Sharpness = value
+    end
+
+    return ok
+end
+
+function CutThatTree.getToolConditionSnapshot(tool)
+    if not tool then return nil end
+
+    local snapshot = {}
+    local ok, value = pcall(function() return tool:getCondition() end)
+    if ok and value ~= nil then snapshot.condition = value end
+
+    ok, value = pcall(function() return tool:getHeadCondition() end)
+    if ok and value ~= nil then snapshot.headCondition = value end
+
+    ok, value = pcall(function() return tool:getHandleCondition() end)
+    if ok and value ~= nil then snapshot.handleCondition = value end
+
+    return snapshot
+end
+
+function CutThatTree.restoreToolConditionSnapshot(tool, snapshot)
+    if not tool or not snapshot then return end
+
+    if snapshot.condition ~= nil then
+        local ok, current = pcall(function() return tool:getCondition() end)
+        if ok and current ~= nil and current < snapshot.condition then
+            pcall(function() tool:setCondition(snapshot.condition) end)
+        end
+    end
+
+    if snapshot.headCondition ~= nil then
+        local ok, current = pcall(function() return tool:getHeadCondition() end)
+        if ok and current ~= nil and current < snapshot.headCondition then
+            pcall(function() tool:setHeadCondition(snapshot.headCondition) end)
+        end
+    end
+
+    if snapshot.handleCondition ~= nil then
+        local ok, current = pcall(function() return tool:getHandleCondition() end)
+        if ok and current ~= nil and current < snapshot.handleCondition then
+            pcall(function() tool:setHandleCondition(snapshot.handleCondition) end)
+        end
+    end
+end
+
 function CutThatTree.getRainIntensity()
     if not getClimateManager then return 0.0 end
     local ok, value = pcall(function() return getClimateManager():getPrecipitationIntensity() end)
@@ -222,15 +300,18 @@ end
 function CutThatTree.getToolControl(tool)
     local treeDamage = CutThatTree.getTreeDamage(tool)
     local condition = CutThatTree.getToolConditionFraction(tool)
+    local sharpness = CutThatTree.getToolSharpness(tool)
     local strongTool = clamp((treeDamage - 15.0) / 40.0, 0.0, 1.0)
     local quickTool = clamp((20.0 - treeDamage) / 20.0, 0.0, 1.0)
-    local dullness = 1.0 - condition
+    local edge = (sharpness * 0.70) + (condition * 0.30)
+    local dullness = 1.0 - edge
 
     return {
         treeDamage = treeDamage,
         condition = condition,
-        greenBonus = ((condition - 0.5) * 0.035) + (quickTool * 0.008) - (strongTool * 0.006),
-        yellowBonus = ((condition - 0.5) * 0.026) + (quickTool * 0.006),
+        sharpness = sharpness,
+        greenBonus = ((edge - 0.5) * 0.035) + (quickTool * 0.008) - (strongTool * 0.006),
+        yellowBonus = ((edge - 0.5) * 0.026) + (quickTool * 0.006),
         speedBonus = (dullness * 0.22) + (strongTool * 0.04) - (quickTool * 0.035),
         impactMultiplier = 0.90 + (strongTool * 0.14),
     }
@@ -302,6 +383,7 @@ function CutThatTree.getControlBalance(playerObj, tree, tool, stage, combo, inst
         speed = clamp(speed, 0.55, settings.markerMaxSpeed),
         treeDifficulty = treeDifficulty,
         condition = toolControl.condition,
+        sharpness = toolControl.sharpness,
         impactMultiplier = toolControl.impactMultiplier,
         targetShift = clamp(instability * settings.redTargetShift, 0.0, 0.22),
     }
@@ -386,7 +468,7 @@ function CutThatTree.getStrikeProfile(quality)
         impact = -CutThatTree.Settings.redImpactPenalty,
         baseHits = 0,
         enduranceMultiplier = 1.45,
-        extraWearRoll = 7,
+        extraWearRoll = 4,
         noiseRadius = 18,
         text = "UI_CTT_Result_Red",
     }
@@ -407,6 +489,33 @@ function CutThatTree.adjustWearRoll(baseRoll, playerObj, tool, quality)
     end
 
     return math.max(2, math.floor(roll))
+end
+
+function CutThatTree.getSharpnessWearProfile(quality)
+    local settings = CutThatTree.Settings
+    if quality == "green" then
+        return settings.sharpnessGreenRoll, settings.sharpnessGreenLoss
+    end
+    if quality == "yellow" then
+        return settings.sharpnessYellowRoll, settings.sharpnessYellowLoss
+    end
+    return settings.sharpnessRedRoll, settings.sharpnessRedLoss
+end
+
+function CutThatTree.damageToolSharpness(playerObj, tool, quality)
+    if not tool then return end
+
+    local roll, loss = CutThatTree.getSharpnessWearProfile(quality)
+    if not roll or roll <= 0 or not loss or loss <= 0 then return end
+
+    if roll > 1 then
+        roll = roll + (CutThatTree.getMaintenanceLevel(playerObj) * 3)
+        if ZombRand(math.max(2, math.floor(roll))) ~= 0 then return end
+    end
+
+    local maintenanceLossReduction = math.min(0.30, CutThatTree.getMaintenanceLevel(playerObj) * 0.025)
+    local current = CutThatTree.getToolSharpness(tool)
+    CutThatTree.setToolSharpness(tool, current - (loss * (1.0 - maintenanceLossReduction)))
 end
 
 function CutThatTree.removeEndurance(playerObj, amount)
