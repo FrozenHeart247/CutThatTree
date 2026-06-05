@@ -7,7 +7,8 @@ function CTT_ChopStrikeAction:isValid()
     local axe = self.character:getPrimaryHandItem()
     return CutThatTree.isValidTree(self.tree) and
         self.character:isEnduranceSufficientForAction() and
-        CutThatTree.isChopTool(axe)
+        CutThatTree.isChopTool(axe) and
+        CutThatTree.hasMinigameAccess(self.character)
 end
 
 function CTT_ChopStrikeAction:waitToStart()
@@ -77,6 +78,14 @@ function CTT_ChopStrikeAction:applyStrike()
     local treeArgs = CutThatTree.getTreeSquareArgs(self.tree)
 
     if not CutThatTree.isValidTree(self.tree) or not self.axe then
+        if isServer() and CutThatTree.sendTreeState then
+            CutThatTree.sendTreeState(self.character, self.tree, treeArgs)
+        end
+        self:forceDone()
+        return
+    end
+
+    if not CutThatTree.hasMinigameAccess(self.character) then
         if isServer() and CutThatTree.sendTreeState then
             CutThatTree.sendTreeState(self.character, self.tree, treeArgs)
         end
@@ -156,6 +165,7 @@ function CTT_ChopStrikeAction:useEndurance()
     end
 
     use = use * 0.5
+    use = use * CutThatTree.getEnduranceUseMultiplier()
 
     CutThatTree.removeEndurance(self.character, use)
 end

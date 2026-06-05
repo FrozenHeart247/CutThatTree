@@ -12,6 +12,7 @@ UI_CH = {
     UI_CTT_Strike = "砍擊",
     UI_CTT_Cancel = "取消",
     UI_CTT_NeedAxe = "需要斧頭",
+    UI_CTT_NeedAxeSkill = "需要斧頭技能 %1級",
     UI_CTT_TooFar = "離樹太遠",
     UI_CTT_Result_Green = "精準砍擊",
     UI_CTT_Result_Yellow = "擦邊砍擊",

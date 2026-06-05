@@ -87,6 +87,11 @@ function CutThatTree.onTimedChop(worldobjects, playerObj, tree)
         return
     end
 
+    if not CutThatTree.hasMinigameAccess(playerObj) then
+        CutThatTree.halo(playerObj, "UI_CTT_NeedAxeSkill", CutThatTree.getRequiredAxeSkillLevel())
+        return
+    end
+
     if luautils.walkAdj(playerObj, tree:getSquare(), true) then
         if playerObj:getPrimaryHandItem() ~= axe then
             local twoHands = not playerObj:getSecondaryHandItem()
@@ -115,6 +120,11 @@ function CutThatTree.onFillWorldObjectContextMenu(player, context, worldobjects,
 
     if not CutThatTree.getBestAxe(playerObj) then
         addUnavailableTooltip(option, CutThatTree.text("Tooltip_CTT_NeedAxe"))
+        return
+    end
+
+    if not CutThatTree.hasMinigameAccess(playerObj) then
+        addUnavailableTooltip(option, CutThatTree.text("Tooltip_CTT_NeedAxeSkill", CutThatTree.getRequiredAxeSkillLevel()))
         return
     end
 

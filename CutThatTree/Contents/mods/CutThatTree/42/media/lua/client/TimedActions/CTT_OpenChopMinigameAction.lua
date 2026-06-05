@@ -5,7 +5,9 @@ require "CutThatTree/CTT_ChopMinigameUI"
 CTT_OpenChopMinigameAction = ISBaseTimedAction:derive("CTT_OpenChopMinigameAction")
 
 function CTT_OpenChopMinigameAction:isValid()
-    return CutThatTree.isValidTree(self.tree) and CutThatTree.isChopTool(self.character:getPrimaryHandItem())
+    return CutThatTree.isValidTree(self.tree) and
+        CutThatTree.isChopTool(self.character:getPrimaryHandItem()) and
+        CutThatTree.hasMinigameAccess(self.character)
 end
 
 function CTT_OpenChopMinigameAction:waitToStart()
@@ -27,4 +29,3 @@ function CTT_OpenChopMinigameAction:new(character, tree)
     o.stopOnAim = true
     return o
 end
-

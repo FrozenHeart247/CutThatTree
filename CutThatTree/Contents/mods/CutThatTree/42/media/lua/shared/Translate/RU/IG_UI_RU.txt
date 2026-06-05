@@ -12,6 +12,7 @@ IG_UI_RU = {
     UI_CTT_Strike = "Удар",
     UI_CTT_Cancel = "Отмена",
     UI_CTT_NeedAxe = "Нужен топор",
+    UI_CTT_NeedAxeSkill = "Нужен навык топора %1",
     UI_CTT_TooFar = "Слишком далеко от дерева",
     UI_CTT_Result_Green = "Чистый удар",
     UI_CTT_Result_Yellow = "Скользящий удар",

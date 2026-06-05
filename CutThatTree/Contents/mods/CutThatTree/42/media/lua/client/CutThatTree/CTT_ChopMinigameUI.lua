@@ -174,7 +174,7 @@ function CTT_ChopMinigameUI:onTreeState(args)
 end
 
 function CTT_ChopMinigameUI:isTooFar()
-    return CutThatTree.getTreeDistance(self.playerObj, self.tree) > CutThatTree.Settings.maxTreeDistance
+    return CutThatTree.getTreeDistance(self.playerObj, self.tree) > CutThatTree.getMaxTreeDistance()
 end
 
 function CTT_ChopMinigameUI:getDifficultyStage()
@@ -282,6 +282,12 @@ function CTT_ChopMinigameUI:tryStrike()
         return
     end
 
+    if not CutThatTree.hasMinigameAccess(self.playerObj) then
+        CutThatTree.halo(self.playerObj, "UI_CTT_NeedAxeSkill", CutThatTree.getRequiredAxeSkillLevel())
+        self:close()
+        return
+    end
+
     local quality = self:getQuality()
     local profile = CutThatTree.getStrikeProfile(quality)
     self:updateStrikeState(quality)
@@ -290,6 +296,7 @@ function CTT_ChopMinigameUI:tryStrike()
     local impact = profile.impact
     if impact > 0 then
         impact = (impact * (balance.impactMultiplier or 1.0)) + ((self.combo or 0) * CutThatTree.Settings.comboImpactBonus)
+        impact = impact * CutThatTree.getTreeDamageMultiplier()
     end
 
     if impact < 0 then

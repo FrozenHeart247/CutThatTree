@@ -12,6 +12,7 @@ UI_JP = {
     UI_CTT_Strike = "振る",
     UI_CTT_Cancel = "キャンセル",
     UI_CTT_NeedAxe = "斧が必要",
+    UI_CTT_NeedAxeSkill = "斧スキル %1 が必要",
     UI_CTT_TooFar = "木から遠すぎます",
     UI_CTT_Result_Green = "クリーンヒット",
     UI_CTT_Result_Yellow = "かすり当たり",

@@ -38,6 +38,7 @@ CutThatTree.Text = {
     EN = {
         ContextMenu_CTT_ChopTimed = "Cut That Tree!",
         Tooltip_CTT_NeedAxe = "Requires an axe or another tool tagged for chopping trees.",
+        Tooltip_CTT_NeedAxeSkill = "Requires Axe skill level %1.",
         Tooltip_CTT_AlreadyOpen = "A chopping minigame is already open.",
         UI_CTT_Title = "Cut That Tree",
         UI_CTT_Damage = "Tree damage: %1%%",
@@ -52,6 +53,7 @@ CutThatTree.Text = {
         UI_CTT_Strike = "Hit",
         UI_CTT_Cancel = "Cancel",
         UI_CTT_NeedAxe = "Need an axe",
+        UI_CTT_NeedAxeSkill = "Need Axe skill %1",
         UI_CTT_TooFar = "Too far from the tree",
         UI_CTT_Result_Green = "Clean hit",
         UI_CTT_Result_Yellow = "Glancing hit",
@@ -60,6 +62,7 @@ CutThatTree.Text = {
     RU = {
         ContextMenu_CTT_ChopTimed = "Cut That Tree!",
         Tooltip_CTT_NeedAxe = "Нужен топор или другой инструмент с тегом рубки деревьев.",
+        Tooltip_CTT_NeedAxeSkill = "Нужен навык топора %1.",
         Tooltip_CTT_AlreadyOpen = "Миниигра рубки уже открыта.",
         UI_CTT_Title = "Cut That Tree",
         UI_CTT_Damage = "Урон дереву: %1%%",
@@ -67,12 +70,14 @@ CutThatTree.Text = {
         UI_CTT_HPNoMax = "HP дерева: %1",
         UI_CTT_ImpactBank = "Ритм: %1%%",
         UI_CTT_Endurance = "Выносливость: %1%%",
+        UI_CTT_Sharpness = "Острота: %1%%",
         UI_CTT_Difficulty = "Сложность дерева: %1%%",
         UI_CTT_Combo = "Комбо: x%1",
         UI_CTT_Hint = "X",
         UI_CTT_Strike = "Удар",
         UI_CTT_Cancel = "Отмена",
         UI_CTT_NeedAxe = "Нужен топор",
+        UI_CTT_NeedAxeSkill = "Нужен навык топора %1",
         UI_CTT_TooFar = "Слишком далеко от дерева",
         UI_CTT_Result_Green = "Чистый удар",
         UI_CTT_Result_Yellow = "Скользящий удар",
@@ -88,6 +93,64 @@ end
 
 function CutThatTree.clamp(value, minValue, maxValue)
     return clamp(value, minValue, maxValue)
+end
+
+function CutThatTree.getSandboxOptions()
+    if not SandboxVars then return nil end
+    return SandboxVars.CutThatTree
+end
+
+function CutThatTree.getSandboxBool(key, fallback)
+    local options = CutThatTree.getSandboxOptions()
+    if not options or options[key] == nil then return fallback end
+    return options[key] == true
+end
+
+function CutThatTree.getSandboxNumber(key, fallback, minValue, maxValue)
+    local options = CutThatTree.getSandboxOptions()
+    if not options or options[key] == nil then return fallback end
+
+    local value = tonumber(options[key])
+    if not value then return fallback end
+    if minValue then value = math.max(minValue, value) end
+    if maxValue then value = math.min(maxValue, value) end
+    return value
+end
+
+function CutThatTree.isAxeSkillRequired()
+    return CutThatTree.getSandboxBool("RequireAxeSkill", false)
+end
+
+function CutThatTree.getRequiredAxeSkillLevel()
+    return math.floor(CutThatTree.getSandboxNumber("RequiredAxeSkillLevel", 2, 0, 10))
+end
+
+function CutThatTree.getMaxTreeDistance()
+    return CutThatTree.getSandboxNumber("MaxTreeDistance", CutThatTree.Settings.maxTreeDistance, 0.8, 5.0)
+end
+
+function CutThatTree.getDifficultyMultiplier()
+    return CutThatTree.getSandboxNumber("DifficultyMultiplier", 1.0, 0.5, 2.0)
+end
+
+function CutThatTree.getTreeDamageMultiplier()
+    return CutThatTree.getSandboxNumber("TreeDamageMultiplier", 1.0, 0.25, 3.0)
+end
+
+function CutThatTree.getEnduranceUseMultiplier()
+    return CutThatTree.getSandboxNumber("EnduranceUseMultiplier", 1.0, 0.0, 3.0)
+end
+
+function CutThatTree.getToolConditionWearMultiplier()
+    return CutThatTree.getSandboxNumber("ToolConditionWearMultiplier", 1.0, 0.0, 3.0)
+end
+
+function CutThatTree.getSharpnessLossMultiplier()
+    return CutThatTree.getSandboxNumber("SharpnessLossMultiplier", 1.0, 0.0, 3.0)
+end
+
+function CutThatTree.getComboSpeedMultiplier()
+    return CutThatTree.getSandboxNumber("ComboSpeedMultiplier", 1.0, 0.0, 3.0)
 end
 
 function CutThatTree.isValidTree(tree)
@@ -130,6 +193,14 @@ function CutThatTree.getAxeLevel(playerObj)
         return playerObj:getPerkLevel(Perks.Axe)
     end
     return 0
+end
+
+function CutThatTree.hasMinigameAccess(playerObj)
+    if not CutThatTree.isAxeSkillRequired() then return true end
+
+    local requiredLevel = CutThatTree.getRequiredAxeSkillLevel()
+    if requiredLevel <= 0 then return true end
+    return CutThatTree.getAxeLevel(playerObj) >= requiredLevel
 end
 
 function CutThatTree.getEndurance(playerObj)
@@ -353,6 +424,7 @@ end
 
 function CutThatTree.getControlBalance(playerObj, tree, tool, stage, combo, instability)
     local settings = CutThatTree.Settings
+    local difficultyScale = math.sqrt(CutThatTree.getDifficultyMultiplier())
     local skill = CutThatTree.getAxeLevel(playerObj)
     local maintenance = CutThatTree.getMaintenanceLevel(playerObj)
     local endurance = CutThatTree.getEndurance(playerObj)
@@ -412,16 +484,16 @@ function CutThatTree.getControlBalance(playerObj, tree, tool, stage, combo, inst
         (rain * 0.050) +
         (darkness * 0.060) +
         (instability * 0.150) +
-        (combo * settings.comboSpeedBonus) +
+        (combo * settings.comboSpeedBonus * CutThatTree.getComboSpeedMultiplier()) +
         (damagePressure * settings.damageProgressSpeedBonus) +
         toolControl.speedBonus -
         (skill * 0.018) -
         (maintenance * 0.006)
 
     return {
-        green = clamp(green, settings.minGreen, settings.maxGreen),
-        yellow = clamp(yellow, settings.minYellow, settings.maxYellow),
-        speed = clamp(speed, 0.55, settings.markerMaxSpeed),
+        green = clamp(green / difficultyScale, settings.minGreen, settings.maxGreen),
+        yellow = clamp(yellow / difficultyScale, settings.minYellow, settings.maxYellow),
+        speed = clamp(speed * difficultyScale, 0.55, settings.markerMaxSpeed),
         treeDifficulty = treeDifficulty,
         condition = toolControl.condition,
         sharpness = toolControl.sharpness,
@@ -549,6 +621,10 @@ function CutThatTree.damageToolSharpness(playerObj, tool, quality)
     local roll, loss = CutThatTree.getSharpnessWearProfile(quality)
     if not roll or roll <= 0 or not loss or loss <= 0 then return end
 
+    local sharpnessMultiplier = CutThatTree.getSharpnessLossMultiplier()
+    if sharpnessMultiplier <= 0 then return end
+    loss = loss * sharpnessMultiplier
+
     if roll > 1 then
         roll = roll + (CutThatTree.getMaintenanceLevel(playerObj) * 3)
         if ZombRand(math.max(2, math.floor(roll))) ~= 0 then return end
@@ -575,6 +651,11 @@ end
 
 function CutThatTree.damageTool(playerObj, tool, roll)
     if not tool or roll <= 0 then return end
+
+    local wearMultiplier = CutThatTree.getToolConditionWearMultiplier()
+    if wearMultiplier <= 0 then return end
+    roll = math.max(1, math.floor(roll / wearMultiplier))
+
     if ZombRand(roll) ~= 0 then return end
     if tool:getCondition() <= 0 then return end
 
@@ -589,7 +670,7 @@ function CutThatTree.addNoise(playerObj, radius)
     addSound(playerObj, playerObj:getX(), playerObj:getY(), playerObj:getZ(), radius, radius)
 end
 
-function CutThatTree.halo(playerObj, textKey)
+function CutThatTree.halo(playerObj, textKey, ...)
     if not playerObj or not textKey then return end
-    playerObj:setHaloNote(CutThatTree.text(textKey))
+    playerObj:setHaloNote(CutThatTree.text(textKey, ...))
 end
